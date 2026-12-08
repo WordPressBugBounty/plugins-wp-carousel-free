@@ -38,10 +38,18 @@
 
     &:hover {
       color: var(--wpcp-carousel-primary-2-800);
+      box-shadow: none;
+      background: transparent;
 
       span svg {
         fill: var(--wpcp-carousel-primary-2-800);
       }
+    }
+
+    // WP 7.2 paints a hover box and active underline on these; the border-bottom is the only indicator.
+    &::before,
+    &::after {
+      display: none;
     }
   }
 

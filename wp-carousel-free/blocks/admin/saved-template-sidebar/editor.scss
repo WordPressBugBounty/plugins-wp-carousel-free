@@ -1,11 +1,19 @@
-.interface-complementary-area__fill:has(.wpcp-shortcode-portal) {
+.interface-complementary-area__fill:has(.wpcpf-shortcode-portal) {
 	display: flex;
 	flex-direction: column;
 }
-.wpcp-shortcode-portal {
+// WP 7.2 sizes the sidebar fill to its content, so match the core sidebar width.
+.wpcpf-shortcode-portal {
+	width: 100vw;
+	max-width: 100%;
+	box-sizing: border-box;
 	background: #fff;
 	border-bottom: 1px solid #ccc;
 	flex-shrink: 0;
+
+	@media (min-width: 782px) {
+		width: 280px;
+	}
 }
 
 .wpcpf-shortcode-panel {
@@ -38,6 +46,7 @@
 		align-items: center;
 		gap: 8px;
 		width: 100%;
+		box-sizing: border-box;
 		padding: 8px 16px;
 		background: #f0f0f0;
 		border: 1px solid #d0d0d0;
@@ -56,6 +65,7 @@
 	}
 
 	.wpcpf-shortcode-panel__code {
+		min-width: 0;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;

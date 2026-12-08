@@ -949,7 +949,8 @@ class Placements {
 				'numberposts'            => self::MAX_POSTS,
 				'orderby'                => 'modified',
 				'order'                  => 'DESC',
-				'suppress_filters'       => true,
+				// Lets a site skip query filters (e.g. a multilingual plugin's language scope) in the scan.
+				'suppress_filters'       => apply_filters( 'wpcpf_placements_suppress_filters', false, $post_type ),
 				'update_post_term_cache' => false,
 				// Only shortcodes read meta (their layout and source).
 				'update_post_meta_cache' => $is_shortcode,

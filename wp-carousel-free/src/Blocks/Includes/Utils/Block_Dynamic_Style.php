@@ -1221,10 +1221,12 @@ class Block_Dynamic_Style {
 			return;
 		}
 
-		$sidebars_widgets = wp_get_sidebars_widgets();
+		// Core's sidebars_widgets option and filter, in place of the private wp_get_sidebars_widgets().
+		$sidebars_widgets = apply_filters( 'sidebars_widgets', get_option( 'sidebars_widgets', array() ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core hook.
 		if ( empty( $sidebars_widgets ) || ! is_array( $sidebars_widgets ) ) {
 			return;
 		}
+		unset( $sidebars_widgets['array_version'] );
 
 		foreach ( $sidebars_widgets as $sidebar_id => $widget_ids ) {
 			if ( 'wp_inactive_widgets' === $sidebar_id || ! is_array( $widget_ids ) ) {

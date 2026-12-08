@@ -2,9 +2,9 @@
 Contributors: shapedplugin, khalilu, shamimmiashuhagh, rubel_miah
 Tags: slider, carousel, slideshow, gallery, video slider
 Requires at least: 5.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 5.0.2
+Stable tag: 5.0.3
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -20,11 +20,11 @@ Image carousel, slider, and slideshow blocks with AI and ready patterns. Photo g
 
 ### 10 Gutenberg Blocks
 
-* **[Carousel](https://wpcarousel.io/ready-patterns/?wpc_block=carousel)**: several items in a row, with center mode and Slide, Flip, or Cube effects.
+* **[Carousel](https://wpcarousel.io/ready-patterns/?wpc_block=carousel)**: several items in a row from 4 source types (Images, Video, Posts, Products), in 2 carousel styles (Standard and Center), with Slide, Flip, or Cube effects.
 * **[3D Carousel](https://wpcarousel.io/ready-patterns/?wpc_block=carousel-3d)**: a Coverflow carousel in 3D, with the center slide in front, and the side slides turned away. Set how many side slides show on each device.
-* **[Slider](https://wpcarousel.io/ready-patterns/?wpc_block=slider)**: one full-width slide at a time, in Slide, Flip, Cube, or Coverflow style, for hero slideshows and featured content.
-* **[Thumbnails Slider](https://wpcarousel.io/ready-patterns/?wpc_block=thumbnails-slider)**: a main slider with a synced strip of thumbnails to browse.
-* **[Tiles](https://wpcarousel.io/ready-patterns/?wpc_block=tiles)**: a bento-style grid of mixed-size tiles, in three free layouts, with numbered pages for big galleries.
+* **[Slider](https://wpcarousel.io/ready-patterns/?wpc_block=slider)**: one full-width slide at a time, with 4 slider styles (Slide, Flip, Coverflow and Cube), for hero slideshows and featured content.
+* **[Thumbnails Slider](https://wpcarousel.io/ready-patterns/?wpc_block=thumbnails-slider)**: a main slider with a synced strip of thumbnails to browse, with 2 content styles: Overlay and Diagonal.
+* **[Tiles](https://wpcarousel.io/ready-patterns/?wpc_block=tiles)**: a bento-style grid of mixed-size tiles, with 9 different layout styles (3 free, 6 in Pro), and AJAX pagination so big galleries load page by page without a reload.
 * **[Grid](https://wpcarousel.io/ready-patterns/?wpc_block=grid)**: an even grid of columns, set per device, with numbered pages for big galleries.
 * **[Marquee](https://wpcarousel.io/ready-patterns/?wpc_block=marquee) (Pro)**: a continuously scrolling, ticker-style row of items.
 * **[Panorama Carousel](https://wpcarousel.io/ready-patterns/?wpc_block=panorama-carousel) (Pro)**: a curved, panoramic carousel with a wide, immersive view.
@@ -34,9 +34,9 @@ Image carousel, slider, and slideshow blocks with AI and ready patterns. Photo g
 
 ### Start in seconds
 
-* **Ready Patterns**: insert a pre-designed carousel or gallery in one click, then make it yours.
+* **Ready Patterns Library**: insert a pre-designed layout in one click, with categories, favorites, and a live preview drawer, then make it yours.
 * **Build with AI**: describe the carousel you want, and the AI builder picks a matching pattern or sets the block up for you. Use your own OpenAI, Anthropic, Gemini or Groq key, or WordPress Connectors.
-* **Saved Templates**: save a design once and reuse it on any page, in widgets or in page builders, with its own shortcode.
+* **Saved Templates**: reuse carousels anywhere by turning blocks into shortcodes, on any page, in widgets or in page builders.
 * **Convert a Gallery block**: turn a core Image or Gallery block into a WP Carousel block, and switch between WP Carousel blocks without losing your content or settings.
 * **Classic builder**: prefer shortcodes? The classic carousel builder with live preview is still here, with its Grid layout. A few options that are free in the blocks are Pro in the classic builder.
 
@@ -50,24 +50,24 @@ Image carousel, slider, and slideshow blocks with AI and ready patterns. Photo g
 ### Navigation and motion
 
 * Autoplay with its speed, pause on hover, infinite loop, and left-to-right or right-to-left direction.
-* Navigation arrows in 12 styles, and pagination in Dots, Dynamic, or Stepper style.
+* All twelve navigation arrow icon styles are now available in the carousel blocks, plus pagination in Dots, Dynamic, or Stepper style.
 * Touch swipe, mouse drag, mouse wheel, free scroll, and keyboard navigation.
 * How many slides move per click, set per device.
 
 ### Lightbox
 
-Open images and videos in a popup gallery, with a light, dark or custom theme, open and slide animations, an item counter, and a thumbnails strip. One set of settings covers every lightbox on your site.
+Open images and videos in a popup gallery, with a light, dark or custom theme, open and slide animations, an item counter, and a thumbnails strip. One set of settings covers every lightbox on your site, including lightbox support for the core Image and Gallery blocks.
 
 ### Design without code
 
 * 6 Skins: Classic, Overlay and Diagonal, or show the text only on hover.
-* Choose what each card shows: title, description, meta (date, author, comments, category, tags), category badges, a read-more button, price, rating, and share buttons for 14 networks.
+* Choose what each card shows: title, description, meta (date, author, comments, category, tags), category or tag badges from the taxonomy options for post and product carousels, a read-more button, price, rating, and share buttons for 14 networks.
 * Hover animations, image overlays, typography with Google Fonts, and colors, borders, radius, and shadows for every part.
 * Custom CSS for one block, or site-wide custom CSS and JavaScript.
 
 ### Fast, accessible and search-friendly
 
-* Lazy-loaded images, a choice of image size for each carousel, and aspect-ratio presets (1:1, 4:3, 16:9, 21:9 and more).
+* The lazy-loading option for images in blocks, a choice of image size for each carousel, and aspect-ratio presets (1:1, 4:3, 16:9, 21:9 and more).
 * Query caching for post and product carousels, cleared automatically when your content changes.
 * No WP Carousel script or style on pages without a carousel, and switches to turn off Swiper or Font Awesome when your theme already loads them.
 * Alt text on every image, a heading tag (H1 to H6) for card titles, and keyboard navigation.
@@ -78,10 +78,10 @@ Set columns and spacing for desktop, tablet, and mobile, hide a carousel on any 
 
 ### Works with your site
 
-* **Page builders**: native widgets and modules for Elementor, Divi 4 and Divi 5, WPBakery, Oxygen, Beaver Builder and Bricks. The shortcode works in any other builder.
+* **Page builders**: native widgets and modules for Elementor, Divi 4 and Divi 5, WPBakery, Oxygen, Beaver Builder and Bricks, switched on or off from the settings page. The shortcode works in any other builder.
 * **Multilingual**: ready for WPML and Polylang, with translated image titles and alt text.
 * **Multisite**: works across a WordPress multisite network.
-* **Manage it all**: a placements table shows every page, widget, and template where each carousel is used; import and export classic carousels; turn any block or module off.
+* **Manage it all**: the WP Carousel dashboard with Getting Started, Modules, Integrations and Settings pages; a placements table shows every page, widget, and template where each carousel is used; import and export classic carousels; turn any block or module off.
 
 ### WP Carousel Pro
 
@@ -235,6 +235,12 @@ Yes, WP Carousel works across a WordPress multisite network.
 
 
 == Changelog ==
+
+= Version 5.0.3 – Dec 07, 2026 =
+* Fixed: The Saved Templates shortcode panel now fills the block editor sidebar in WordPress 7.2.
+* Fixed: The block settings tabs no longer show an extra hover box and underline in WordPress 7.2.
+* Improved: The support links now open the WordPress.org support forum.
+* Tested: WordPress 7.2 compatibility.
 
 = Version 5.0.2 – Nov 12, 2026 =
 * Fixed: The 3D Carousel View Demo link on the Blocks page now opens the correct Ready Patterns category.

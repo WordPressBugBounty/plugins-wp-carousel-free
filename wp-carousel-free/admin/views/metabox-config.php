@@ -91,7 +91,7 @@ SP_WPCF::createSection(
 				'type'    => 'heading',
 				'image'   => plugin_dir_url( __DIR__ ) . 'img/wpcp-logo.svg',
 				'after'   => '<i class="fa fa-life-ring"></i> Support',
-				'link'    => 'https://shapedplugin.com/support/?user=lite',
+				'link'    => 'https://wordpress.org/support/plugin/wp-carousel-free/',
 				'class'   => 'wpcp-admin-header',
 				'version' => WPCAROUSELF_VERSION,
 			),

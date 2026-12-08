@@ -30,7 +30,7 @@ const GET_HELP_ITEMS = [
 	{
 		title: __('Technical Support', 'wp-carousel-free'),
 		Icon: TechSupport,
-		link: 'https://shapedplugin.com/create-new-ticket/',
+		link: 'https://wordpress.org/support/plugin/wp-carousel-free/',
 	},
 	{
 		title: __('Setup Wizard', 'wp-carousel-free'),
