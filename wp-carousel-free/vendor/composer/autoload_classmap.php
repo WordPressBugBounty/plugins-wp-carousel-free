@@ -14,6 +14,7 @@ return array(
     'ShapedPlugin\\WPCarouselFree\\Admin\\Dashboard\\Modules\\Module_Settings_Helper' => $baseDir . '/src/Admin/Dashboard/Modules/Module_Settings_Helper.php',
     'ShapedPlugin\\WPCarouselFree\\Admin\\Dashboard\\Placements' => $baseDir . '/src/Admin/Dashboard/Placements.php',
     'ShapedPlugin\\WPCarouselFree\\Admin\\Dashboard\\Saved_Templates' => $baseDir . '/src/Admin/Dashboard/Saved_Templates.php',
+    'ShapedPlugin\\WPCarouselFree\\Admin\\Dashboard\\Saved_Templates_REST_Controller' => $baseDir . '/src/Admin/Dashboard/Saved_Templates_REST_Controller.php',
     'ShapedPlugin\\WPCarouselFree\\Admin\\PageBuilders\\Base\\Base_Page_Builder' => $baseDir . '/src/Admin/PageBuilders/Base/Base_Page_Builder.php',
     'ShapedPlugin\\WPCarouselFree\\Admin\\PageBuilders\\Base\\Builder_Assets' => $baseDir . '/src/Admin/PageBuilders/Base/Builder_Assets.php',
     'ShapedPlugin\\WPCarouselFree\\Admin\\PageBuilders\\Base\\Builder_Templates' => $baseDir . '/src/Admin/PageBuilders/Base/Builder_Templates.php',

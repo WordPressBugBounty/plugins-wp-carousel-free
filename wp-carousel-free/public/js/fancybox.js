@@ -405,8 +405,48 @@
   
     var $W = $(window);
     var $D = $(document);
-  
+
     var called = 0;
+
+    // WP Carousel: a [data-fancybox] link can be author markup in post content, so its
+    // data-* attributes are untrusted. Read only presentational keys from it; type, src,
+    // options and the *Tpl templates would let the link decide what is written as HTML.
+    var readItemOpts = function ($item) {
+      var data = $item.data() || {},
+        opts = {};
+
+      if ($.isArray(data.buttons)) {
+        opts.buttons = $.grep(data.buttons, function (button) {
+          return typeof button === "string";
+        });
+      }
+
+      if (typeof data.caption === "string") {
+        opts.caption = data.caption;
+      }
+
+      return opts;
+    };
+
+    // WP Carousel: drop script-capable URL schemes from an item's href. Image data URIs
+    // stay, because an <img> never runs script.
+    var safeItemSrc = function (src) {
+      if (typeof src !== "string") {
+        return src;
+      }
+
+      return /^\s*(javascript|vbscript|data):/i.test(src) && !/^\s*data:image\//i.test(src) ? "" : src;
+    };
+
+    // WP Carousel: escape a value substituted into an HTML template attribute.
+    var escapeTplValue = function (value) {
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    };
   
     // Check if an object is a jQuery object and not a native JavaScript object
     // ========================================================================
@@ -673,14 +713,13 @@
             // Here we probably have jQuery collection returned by some selector
             $item = $(item);
   
-            // Support attributes like `data-options='{"touch" : false}'` and `data-touch='false'`
-            opts = $item.data() || {};
-            opts = $.extend(true, {}, opts, opts.options);
-  
+            // WP Carousel: only an allow-list of data-* keys, never `data-options` or `data-src`.
+            opts = readItemOpts($item);
+
             // Here we store clicked element
             opts.$orig = $item;
-  
-            obj.src = self.opts.src || opts.src || $item.attr("href");
+
+            obj.src = self.opts.src || safeItemSrc($item.attr("href"));
   
             // Assume that simple syntax is used, for example:
             //   `$.fancybox.open( $("#test"), {} );`
@@ -1722,9 +1761,15 @@
             self.setContent(
               slide,
               slide.opts.video.tpl
-              .replace(/\{\{src\}\}/gi, slide.src)
-              .replace("{{format}}", slide.opts.videoFormat || slide.opts.video.format || "")
-              .replace("{{poster}}", slide.thumb || "")
+              .replace(/\{\{src\}\}/gi, function () {
+                return escapeTplValue(slide.src);
+              })
+              .replace("{{format}}", function () {
+                return escapeTplValue(slide.opts.videoFormat || slide.opts.video.format || "");
+              })
+              .replace("{{poster}}", function () {
+                return escapeTplValue(slide.thumb || "");
+              })
             );
   
             break;

@@ -473,9 +473,10 @@ if ( ! class_exists( 'SP_WPCF_Options' ) ) {
 										}
 										break;
 
-									// Custom CSS (strip tags completely).
+									// Custom CSS (strip tags completely). It is printed entity-decoded
+									// inside a <style> element, so encoded markup is decoded and checked too.
 									case 'wpcp_custom_css':
-										$sanitized['sp_wpcp_settings'][ $sub_key ] = wp_strip_all_tags( $sub_val );
+										$sanitized['sp_wpcp_settings'][ $sub_key ] = WP_Carousel_Free_Public::sanitize_custom_css( wp_strip_all_tags( $sub_val ) );
 										break;
 
 									default:

@@ -210,7 +210,10 @@ if ( ! class_exists( 'WP_Carousel_Free_Gutenberg_Block_Init' ) ) {
 				: '';
 
 			$shortcode_id = isset( $attributes['shortcode'] ) ? sanitize_text_field( $attributes['shortcode'] ) : '';
-			$is_admin     = ! empty( $attributes['is_admin'] );
+			// The attribute is saved in post content, so its author controls it. Honour it only
+			// where the editor preview actually renders: the REST block renderer or wp-admin.
+			$is_editor_request = is_admin() || ( defined( 'REST_REQUEST' ) && REST_REQUEST );
+			$is_admin          = ! empty( $attributes['is_admin'] ) && $is_editor_request;
 
 			if ( ! $is_admin ) {
 				// Frontend render.
@@ -230,7 +233,7 @@ if ( ! class_exists( 'WP_Carousel_Free_Gutenberg_Block_Init' ) ) {
 				esc_attr( $unique_id ),
 				$class_name,
 				esc_url( $edit_link ),
-				do_shortcode( '[sp_wpcarousel id="' . esc_attr( $shortcode_id ) . '" is_admin="true"]' )
+				WP_Carousel_Free_Shortcode::render_with_inline_style( absint( $shortcode_id ) )
 			);
 		}
 	}

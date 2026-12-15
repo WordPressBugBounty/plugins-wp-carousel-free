@@ -29,6 +29,7 @@ class ComposerStaticInit644699718279d0cfd1881a44839d6853
         'ShapedPlugin\\WPCarouselFree\\Admin\\Dashboard\\Modules\\Module_Settings_Helper' => __DIR__ . '/../..' . '/src/Admin/Dashboard/Modules/Module_Settings_Helper.php',
         'ShapedPlugin\\WPCarouselFree\\Admin\\Dashboard\\Placements' => __DIR__ . '/../..' . '/src/Admin/Dashboard/Placements.php',
         'ShapedPlugin\\WPCarouselFree\\Admin\\Dashboard\\Saved_Templates' => __DIR__ . '/../..' . '/src/Admin/Dashboard/Saved_Templates.php',
+        'ShapedPlugin\\WPCarouselFree\\Admin\\Dashboard\\Saved_Templates_REST_Controller' => __DIR__ . '/../..' . '/src/Admin/Dashboard/Saved_Templates_REST_Controller.php',
         'ShapedPlugin\\WPCarouselFree\\Admin\\PageBuilders\\Base\\Base_Page_Builder' => __DIR__ . '/../..' . '/src/Admin/PageBuilders/Base/Base_Page_Builder.php',
         'ShapedPlugin\\WPCarouselFree\\Admin\\PageBuilders\\Base\\Builder_Assets' => __DIR__ . '/../..' . '/src/Admin/PageBuilders/Base/Builder_Assets.php',
         'ShapedPlugin\\WPCarouselFree\\Admin\\PageBuilders\\Base\\Builder_Templates' => __DIR__ . '/../..' . '/src/Admin/PageBuilders/Base/Builder_Templates.php',

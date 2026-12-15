@@ -18,6 +18,7 @@ import {
 	IconProduct,
 	IconAudio,
 	IconExternal,
+	IconMix,
 } from '@wp-carousel-pro/icons/icons';
 import {
 	VideoIconYouTube,
@@ -35,10 +36,10 @@ import {
 } from '@wp-carousel-pro/icons/videoSourceIcons';
 
 export const SOURCES = [
-	{ value: 'image', label: __('Image', 'wp-carousel-free'), icon: <IconImage /> },
-	{ value: 'video', label: __('Video', 'wp-carousel-free'), icon: <IconVideo /> },
-	{ value: 'post', label: __('Post', 'wp-carousel-free'), icon: <IconPost /> },
-	{ value: 'product', label: __('Product', 'wp-carousel-free'), icon: <IconProduct /> },
+	{ value: 'image', label: __('Images', 'wp-carousel-free'), icon: <IconImage /> },
+	{ value: 'video', label: __('Videos', 'wp-carousel-free'), icon: <IconVideo /> },
+	{ value: 'post', label: __('Posts', 'wp-carousel-free'), icon: <IconPost /> },
+	{ value: 'product', label: __('Products', 'wp-carousel-free'), icon: <IconProduct /> },
 	{ value: 'audio', label: __('Audio', 'wp-carousel-free'), icon: <IconAudio />, pro: true },
 	{
 		value: 'external',
@@ -46,6 +47,8 @@ export const SOURCES = [
 		icon: <IconExternal />,
 		pro: true,
 	},
+	// Closes the row: it combines the media sources listed before it.
+	{ value: 'mix', label: __('Mix Content', 'wp-carousel-free'), icon: <IconMix />, pro: true },
 ];
 
 export const VIDEO_SOURCES = [

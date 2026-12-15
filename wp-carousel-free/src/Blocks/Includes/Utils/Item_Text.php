@@ -139,6 +139,23 @@ class Item_Text {
 	}
 
 	/**
+	 * Encode sanitized markup for an attribute whose value is later parsed as HTML.
+	 *
+	 * `esc_attr()` leaves existing entities alone, so caption text such as
+	 * `&lt;img onerror=…&gt;` (which kses rightly keeps as text) would reach the
+	 * attribute unchanged, come back from `dataset` as a real `<img>` tag and run
+	 * once Fancybox writes it with `innerHTML`. Encoding every `&` makes the parsed
+	 * value byte-identical to the sanitized markup, as the editor's `setAttribute`
+	 * already does, so the lightbox shows exactly what the card shows.
+	 *
+	 * @param string $markup Output of caption(), title() or description().
+	 * @return string
+	 */
+	public static function html_attr( string $markup ): string {
+		return htmlspecialchars( $markup, ENT_QUOTES, 'UTF-8', true );
+	}
+
+	/**
 	 * Reduce a value to plain text.
 	 *
 	 * For attribute-only sinks such as `alt`, where markup can never render and

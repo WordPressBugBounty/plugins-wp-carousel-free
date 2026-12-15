@@ -30,6 +30,11 @@ if ( ! function_exists( 'wpcf_reset_ajax' ) ) {
 			wp_send_json_error( array( 'error' => esc_html__( 'Error: You do not have permission to do that.', 'wp-carousel-free' ) ) );
 		}
 
+		// Reset only an options page this framework registered, never an arbitrary option name.
+		if ( ! isset( SP_WPCF::$args['admin_options'][ $unique ] ) ) {
+			wp_send_json_error( array( 'error' => esc_html__( 'Error: Invalid options.', 'wp-carousel-free' ) ) );
+		}
+
 		// Success.
 		delete_option( $unique );
 
@@ -52,6 +57,7 @@ if ( ! function_exists( 'wpcf_chosen_ajax' ) ) {
 		$type  = ( ! empty( $_POST['type'] ) ) ? sanitize_text_field( wp_unslash( $_POST['type'] ) ) : '';
 		$term  = ( ! empty( $_POST['term'] ) ) ? sanitize_text_field( wp_unslash( $_POST['term'] ) ) : '';
 		$query = ( ! empty( $_POST['query_args'] ) ) ? wp_kses_post_deep( wp_unslash( $_POST['query_args'] ) ) : array(); // phpcs:ignore
+		$query = is_array( $query ) ? $query : array();
 
 		if ( ! wp_verify_nonce( $nonce, 'wpcf_chosen_ajax_nonce' ) ) {
 			wp_send_json_error( array( 'error' => esc_html__( 'Error: Invalid nonce verification.', 'wp-carousel-free' ) ) );
@@ -59,6 +65,42 @@ if ( ! function_exists( 'wpcf_chosen_ajax' ) ) {
 
 		if ( empty( $type ) || empty( $term ) ) {
 			wp_send_json_error( array( 'error' => esc_html__( 'Error: Invalid term ID.', 'wp-carousel-free' ) ) );
+		}
+
+		// field_data() calls any callable named as its type. That serves callbacks a field's
+		// own config names, but from a request it would run whatever PHP function was posted,
+		// so only the built-in data types are accepted here.
+		$allowed_types = array(
+			'page',
+			'pages',
+			'post',
+			'posts',
+			'sp_wp_carousel',
+			'all_post',
+			'all_posts',
+			'taxonomy',
+			'taxonomies',
+			'term',
+			'terms',
+			'category',
+			'categories',
+			'tag',
+			'tags',
+			'menu',
+			'menus',
+			'user',
+			'users',
+			'sidebar',
+			'sidebars',
+			'role',
+			'roles',
+			'post_type',
+			'post_types',
+			'location',
+			'locations',
+		);
+		if ( ! in_array( $type, $allowed_types, true ) ) {
+			wp_send_json_error( array( 'error' => esc_html__( 'Error: Invalid type.', 'wp-carousel-free' ) ) );
 		}
 
 		$capability = apply_filters( 'wpcf_chosen_ajax_capability', 'manage_options' );

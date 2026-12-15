@@ -759,6 +759,23 @@ export const IconExternal = () => (
 		/>
 	</svg>
 );
+// An image frame overlapped by a video frame (the front frame carries the play mark),
+// drawn as strokes so it reads as the sibling of the filled source icons.
+export const IconMix = () => (
+	<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28" fill="none">
+		<rect x="1.5" y="3.5" width="16" height="13" rx="2.5" stroke="currentColor" strokeWidth="1.5" />
+		<path
+			d="m2 14 4-3.6 3 2.4 2.6-2 4.4 3.8"
+			stroke="currentColor"
+			strokeWidth="1.5"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+		/>
+		<circle cx="12.6" cy="7.6" r="1.4" fill="currentColor" />
+		<rect x="10.5" y="11.5" width="16" height="13" rx="2.5" fill="#fff" stroke="currentColor" strokeWidth="1.5" />
+		<path d="M16.8 15.4c0-.5.5-.8.9-.5l3.6 2.1c.4.2.4.8 0 1l-3.6 2.1c-.4.3-.9 0-.9-.5z" fill="currentColor" />
+	</svg>
+);
 export const JustifyStart = () => (
 	<svg xmlns="http://www.w3.org/2000/svg" width={19} height={16} viewBox="0 0 19 16" fill="">
 		<rect x={17.1667} y={16} width={16} height={1.5} transform="rotate(-90 17.1667 16)" fill="" />

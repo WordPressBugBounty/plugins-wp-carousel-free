@@ -113,6 +113,12 @@ class WP_Carousel_Free_Post_Type {
 			</svg>'
 		);
 
+		// Carousels are managed only from the admin UI, so every write capability follows the
+		// same permission that gates that UI. Without this the type inherits the post
+		// capabilities and a contributor can create one over XML-RPC, whose style settings
+		// are printed inside a <style> element on every page that shows it.
+		$ui_capability = apply_filters( 'wpcpf_ui_permission', 'manage_options' );
+
 		// Set the WordPress carousel post type arguments.
 		$args = apply_filters(
 			'sp_wp_carousel_post_type_args',
@@ -129,6 +135,20 @@ class WP_Carousel_Free_Post_Type {
 				'query_var'           => false,
 				'supports'            => array(
 					'title',
+				),
+				'map_meta_cap'        => true,
+				'capabilities'        => array(
+					'create_posts'           => $ui_capability,
+					'edit_posts'             => $ui_capability,
+					'edit_others_posts'      => $ui_capability,
+					'edit_private_posts'     => $ui_capability,
+					'edit_published_posts'   => $ui_capability,
+					'publish_posts'          => $ui_capability,
+					'read_private_posts'     => $ui_capability,
+					'delete_posts'           => $ui_capability,
+					'delete_private_posts'   => $ui_capability,
+					'delete_published_posts' => $ui_capability,
+					'delete_others_posts'    => $ui_capability,
 				),
 			)
 		);

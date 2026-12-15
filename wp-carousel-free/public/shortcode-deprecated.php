@@ -9,6 +9,31 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
 
+if ( ! function_exists( 'wpcpf_gallery_attachment_is_readable' ) ) {
+	/**
+	 * Whether the current visitor may see an attachment listed in [wcfgallery].
+	 *
+	 * An attachment inherits its parent's visibility, password included.
+	 *
+	 * @param WP_Post $attachment Attachment post.
+	 * @return bool
+	 */
+	function wpcpf_gallery_attachment_is_readable( $attachment ) {
+		if ( ! $attachment instanceof WP_Post ) {
+			return false;
+		}
+
+		$parent = 0 < $attachment->post_parent ? get_post( $attachment->post_parent ) : null;
+		if ( post_password_required( $attachment ) || ( $parent && post_password_required( $parent ) ) ) {
+			return false;
+		}
+
+		$status = get_post_status_object( get_post_status( $attachment ) );
+
+		return ( $status && $status->public ) || current_user_can( 'read_post', $attachment->ID );
+	}
+}
+
 if ( ! function_exists( 'wp_carousel_free_shortcode' ) ) {
 
 	/**
@@ -136,6 +161,12 @@ if ( ! function_exists( 'wp_carousel_free_shortcode' ) ) {
 					'orderby'        => $orderby,
 				)
 			);
+		}
+
+		// Any post can list any attachment ID, so drop those the visitor may not see: an
+		// attachment of a draft, private or password-protected post, as core's [gallery] does.
+		if ( ! empty( $attachments ) ) {
+			$attachments = array_filter( $attachments, 'wpcpf_gallery_attachment_is_readable' );
 		}
 
 		if ( empty( $attachments ) ) {

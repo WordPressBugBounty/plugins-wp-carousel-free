@@ -161,7 +161,7 @@ class OverlayIconRenderer {
 			esc_attr( implode( ' ', $wrapper_classes ) ),
 			esc_url( $image_src ),
 			$trigger_attr,
-			esc_attr( $caption ),
+			Item_Text::html_attr( $caption ),
 			$lightbox_icon_html
 		);
 	}

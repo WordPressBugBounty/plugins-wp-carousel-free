@@ -14,14 +14,17 @@ export const TOP_LEVEL_SOURCES = ['image', 'video', 'post', 'product'];
  * here appears in BLOCK_ALLOWED_SOURCES, and `sourceType` enums against
  * AllowedValues::SOURCES on the PHP side, so a hand-authored value cannot
  * reach a render path.
+ *
+ * `mix` (Mix Content) is offered wherever a block can mix two or more of image,
+ * video and audio, which is every block here. It is not a provider either.
  */
 export const BLOCK_PRO_TOP_LEVEL_SOURCES = {
-	carousel: ['audio', 'external'],
-	'carousel-3d': [],
-	slider: [],
-	'thumbnails-slider': [],
-	tiles: ['audio', 'external'],
-	grid: ['audio', 'external'],
+	carousel: ['audio', 'external', 'mix'],
+	'carousel-3d': ['mix'],
+	slider: ['mix'],
+	'thumbnails-slider': ['mix'],
+	tiles: ['audio', 'external', 'mix'],
+	grid: ['audio', 'external', 'mix'],
 };
 
 export const VIDEO_SUB_SOURCES = ['youtube', 'vimeo'];

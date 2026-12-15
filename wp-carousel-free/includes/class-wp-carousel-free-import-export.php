@@ -150,10 +150,6 @@ class Wp_Carousel_Free_Import_Export {
 			return false;
 		}
 
-		// Include required files.
-		if ( ! class_exists( 'WP_Http' ) ) {
-			include_once ABSPATH . WPINC . '/class-http.php';
-		}
 		$attachment_title = sanitize_file_name( pathinfo( $url, PATHINFO_FILENAME ) );
 		// Does the attachment already exist ?
 		$attachment_id = post_exists( $attachment_title, '', '', 'attachment' );
@@ -161,15 +157,17 @@ class Wp_Carousel_Free_Import_Export {
 			return absint( $attachment_id );
 		}
 
-		$http     = new \WP_Http();
-		$response = $http->request( $url );
+		// The URL comes from the imported file. wp_safe_remote_get() refuses loopback, private
+		// and link-local hosts (other than this site's own) on every redirect, so an import
+		// cannot make the server fetch an internal service and publish the answer.
+		$response = wp_safe_remote_get( $url );
 
 		// Validate response.
-		if ( is_wp_error( $response ) || 200 !== $response['response']['code'] ) {
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
 			return false;
 		}
 
-		$upload = wp_upload_bits( basename( $url ), null, $response['body'] );
+		$upload = wp_upload_bits( basename( $url ), null, wp_remote_retrieve_body( $response ) );
 		// Check for upload errors.
 		if ( ! empty( $upload['error'] ) ) {
 			return false;
@@ -179,8 +177,10 @@ class Wp_Carousel_Free_Import_Export {
 		$file_name = basename( $file_path );
 		$file_type = wp_check_filetype( $file_name, null );
 
-		// Double-check MIME type & restrict to safe file types (images only, here).
-		if ( empty( $file_type['type'] ) || ! wp_match_mime_types( 'image', $file_type['type'] ) ) {
+		// Double-check MIME type & restrict to safe file types (images only, here). The name
+		// alone proves nothing (`page?x=.jpg`), so the bytes must be an image as well.
+		$real_mime = wp_get_image_mime( $file_path );
+		if ( empty( $file_type['type'] ) || ! wp_match_mime_types( 'image', $file_type['type'] ) || ! $real_mime ) {
 			// Delete the invalid file immediately.
 			wp_delete_file( $file_path );
 			return false;

@@ -38,6 +38,49 @@ class WP_Carousel_Free_Shortcode {
 	public $post_id;
 
 	/**
+	 * Whether the carousel's style is printed inline even when the page already enqueues it.
+	 *
+	 * Set only by the block editor preview through render_with_inline_style(). It used to be an
+	 * `is_admin` shortcode attribute, which anyone who can write post content could set.
+	 *
+	 * @var bool
+	 */
+	private static $force_inline_style = false;
+
+	/**
+	 * Render a carousel with its style printed inline, for the block editor preview.
+	 *
+	 * @param int $carousel_id Carousel post ID.
+	 * @return string
+	 */
+	public static function render_with_inline_style( $carousel_id ) {
+		self::$force_inline_style = true;
+		try {
+			return do_shortcode( '[sp_wpcarousel id="' . absint( $carousel_id ) . '"]' );
+		} finally {
+			self::$force_inline_style = false;
+		}
+	}
+
+	/**
+	 * Whether the current visitor may see a carousel through its shortcode.
+	 *
+	 * Any post can embed any carousel by ID, so the carousel's own status and password
+	 * decide: a draft, pending, scheduled or private one shows only to users who can read it.
+	 *
+	 * @param int $carousel_id Carousel post ID.
+	 * @return bool
+	 */
+	private static function is_viewable_carousel( $carousel_id ) {
+		$status = get_post_status( $carousel_id );
+		if ( 'trash' === $status || post_password_required( $carousel_id ) ) {
+			return false;
+		}
+
+		return 'publish' === $status || current_user_can( 'read_post', $carousel_id );
+	}
+
+	/**
 	 * Allows for accessing single instance of class. Class should only be constructed once per call.
 	 *
 	 * @since  2.0.0
@@ -233,7 +276,7 @@ class WP_Carousel_Free_Shortcode {
 	 * @return void
 	 */
 	public function sp_wp_carousel_shortcode( $attributes ) {
-		if ( empty( $attributes['id'] ) || 'sp_wp_carousel' !== get_post_type( $attributes['id'] ) || ( get_post_status( $attributes['id'] ) === 'trash' ) ) {
+		if ( empty( $attributes['id'] ) || 'sp_wp_carousel' !== get_post_type( $attributes['id'] ) || ! self::is_viewable_carousel( absint( $attributes['id'] ) ) ) {
 			return;
 		}
 		$post_id = esc_attr( intval( $attributes['id'] ) );
@@ -247,8 +290,7 @@ class WP_Carousel_Free_Shortcode {
 		$current_post_id    = absint( $attributes['id'] );
 		$force_enqueue      = wpcf_get_option( 'wpcp_ajax_js', false );
 		$shortcode_in_page  = in_array( $current_post_id, $found_ids, true );
-		$is_admin           = ! empty( $attributes['is_admin'] ) ? true : false;
-		$should_enqueue     = $force_enqueue || ! $shortcode_in_page || $is_admin;
+		$should_enqueue     = $force_enqueue || ! $shortcode_in_page || self::$force_inline_style;
 
 		// Stylesheet loading problem solving here. Shortcode id to push page id option for getting how many shortcode in the page.
 		// Get the existing shortcode ids from the current page.

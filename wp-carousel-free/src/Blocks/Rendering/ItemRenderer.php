@@ -441,7 +441,7 @@ class ItemRenderer {
 			// back and any active markup in it would go live.
 			$lightbox_attr = ' data-fancybox="wpcp-' . esc_attr( $this->root_element_id ) . '"'
 				. ' data-src="' . esc_url( $image_src ) . '"'
-				. ' data-caption="' . esc_attr( Item_Text::caption( $lightbox_caption ) ) . '"';
+				. ' data-caption="' . Item_Text::html_attr( Item_Text::caption( $lightbox_caption ) ) . '"';
 		}
 
 		$media_html = '<div' . $media_box_attrs . '>';

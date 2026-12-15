@@ -4,7 +4,7 @@ Tags: slider, carousel, slideshow, gallery, video slider
 Requires at least: 5.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 5.0.3
+Stable tag: 5.0.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -88,7 +88,7 @@ Set columns and spacing for desktop, tablet, and mobile, hide a carousel on any 
 Everything above stays free. [__WP Carousel Pro__](https://wpcarousel.io/pricing?ref=1) adds more features including:
 
 * **More layouts**: Masonry and Justified blocks, three more 3D Carousel styles (Cylinder, Card Stack and Orbit) with full 3D settings, Panorama, and a continuous Ticker or Marquee for logo bars; multi-row, vertical, variable-width and partial-view carousels; six more Tiles layouts and a custom layout editor.
-* **More content**: audio from SoundCloud, Spotify, Apple Podcasts, Mixcloud, Bandcamp or your own files; automatic feeds from RSS, a YouTube channel or a Facebook page; custom HTML and shortcode slides, and mixed-content carousels in the classic builder; post and product filters by category, tag, author, date, sale, best-selling or top-rated, and excluding the posts you choose.
+* **More content**: audio from SoundCloud, Spotify, Apple Podcasts, Mixcloud, Bandcamp or your own files; automatic feeds from RSS, a YouTube channel or a Facebook page; custom HTML and shortcode slides, and Mix Content, which puts images, videos and audio in one carousel, grid or slider; post and product filters by category, tag, author, date, sale, best-selling or top-rated, and excluding the posts you choose.
 * **More video**: TikTok, Twitch, TED, Dailymotion, Rumble, Wistia, SproutVideo, any embed code, and self-hosted or MP4 videos, playing inline with muted autoplay, play on hover, and loop.
 * **Engage visitors**: category filter buttons, live Ajax search, Load More and infinite scroll, a link on any image, and a lightbox with slideshow, zoom, full screen, download, sharing and captions.
 * **Protect and schedule**: watermark your images, block right-click saving, password-protect a carousel, or show it only between two dates.
@@ -235,6 +235,13 @@ Yes, WP Carousel works across a WordPress multisite network.
 
 
 == Changelog ==
+
+= Version 5.0.4 – Dec 14, 2026 =
+* Security: Hardened the carousel CSS, Custom CSS, and lightbox against stored cross-site scripting from contributor-level users.
+* Security: Draft, private, and password-protected carousels and saved templates are no longer shown to visitors who cannot read them.
+* Security: Carousel import now downloads only from safe URLs and keeps only real image files.
+* Fixed: With lazy loading on, the next slides of a carousel, slider, or thumbnails slider now load before they come into view, so visitors no longer see blank slides.
+* Fixed: A PHP warning with Polylang and other plugins that filter the sidebar widgets in classic themes.
 
 = Version 5.0.3 – Dec 07, 2026 =
 * Fixed: The Saved Templates shortcode panel now fills the block editor sidebar in WordPress 7.2.

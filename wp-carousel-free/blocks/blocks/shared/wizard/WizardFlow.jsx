@@ -19,7 +19,7 @@ import { __ } from '@wordpress/i18n';
 import { useState, useCallback, useEffect, useRef } from '@wordpress/element';
 import { Button, FormFileUpload, Spinner } from '@wordpress/components';
 import BrandMarkIcon from '../ai-builder/BrandMarkIcon';
-import { SpProCardBadge } from '@wp-carousel-pro/components';
+import { SpProBadge, SpProCardBadge, getPricingUrl } from '@wp-carousel-pro/components';
 import { MediaUploadCheck, store as blockEditorStore } from '@wordpress/block-editor';
 import { useSelect } from '@wordpress/data';
 import { DndContext, useSensor, useSensors, PointerSensor } from '@dnd-kit/core';
@@ -215,6 +215,49 @@ function WizardUploadButton({ allowedTypes = ['image'], multiple = false, onSele
 	);
 }
 
+/**
+ * What a locked wizard card shows in place of a control. The crown marks the
+ * card at rest; hovering or focusing the card swaps it for an upgrade link, the
+ * only thing a Pro card does. Render inside a `.wpcp-wizard-upsell` card.
+ *
+ * @return {JSX.Element} Crown badge and upgrade link.
+ */
+function ProUpgradeOverlay() {
+	return (
+		<>
+			<SpProBadge iconOnly className="wpcp-pro-badge--corner" />
+			<a
+				className="wpcp-wizard-card-upgrade"
+				href={getPricingUrl()}
+				target="_blank"
+				rel="noopener noreferrer"
+			>
+				{__('Upgrade to Pro', 'wp-carousel-free')}
+			</a>
+		</>
+	);
+}
+
+/**
+ * Subtitle for the source step, worded for the shortcuts the step offers.
+ *
+ * @param {boolean} hasPatterns Whether Ready Patterns is offered.
+ * @param {boolean} hasAI       Whether Build with AI is offered.
+ * @return {string} Subtitle.
+ */
+function getSourceSubtitle(hasPatterns, hasAI) {
+	if (hasPatterns && hasAI) {
+		return __('Choose a source, use a ready pattern, or let AI build it.', 'wp-carousel-free');
+	}
+	if (hasPatterns) {
+		return __('Choose a source or use a ready pattern.', 'wp-carousel-free');
+	}
+	if (hasAI) {
+		return __('Choose a source or let AI build it.', 'wp-carousel-free');
+	}
+	return __('Choose a content source type to get started', 'wp-carousel-free');
+}
+
 /* ── Step: Source ───────────────────────────────────────────────────────── */
 
 function StepSource({
@@ -243,27 +286,40 @@ function StepSource({
 					{title}
 				</h2>
 				<p className="wpcp-wizard-subtitle">
-					{__('Choose a content source type to get started', 'wp-carousel-free')}
+					{getSourceSubtitle(readyPatternsEnabled, aiBuilderEnabled)}
 				</p>
 			</div>
 			<div className="wpcp-wizard-grid wpcp-wizard-source-grid">
-				{visibleSources.map((src) => (
-					<div
-						key={src.value}
-						className={`wpcp-wizard-card ${sourceType === src.value ? 'is-active' : ''}${
-							src.pro ? ' wpcp-pro-locked' : ''
-						}`}
-						role="button"
-						tabIndex={0}
-						onClick={() => !src.pro && onSelect(src.value)}
-						onKeyDown={(e) => e.key === 'Enter' && !src.pro && onSelect(src.value)}
-					>
-						<span className="wpcp-wizard-card-icon">{src.icon}</span>
-						<span className="wpcp-wizard-card-label">{src.label}</span>
-						{src.pro && <SpProCardBadge />}
-					</div>
-				))}
+				{visibleSources.map((src) =>
+					src.pro ? (
+						// A Pro source selects nothing; the overlay's link is its only control.
+						<div key={src.value} className="wpcp-wizard-card wpcp-pro-locked wpcp-wizard-upsell">
+							<span className="wpcp-wizard-card-icon">{src.icon}</span>
+							<span className="wpcp-wizard-card-label">{src.label}</span>
+							<ProUpgradeOverlay />
+						</div>
+					) : (
+						<div
+							key={src.value}
+							className={`wpcp-wizard-card ${sourceType === src.value ? 'is-active' : ''}`}
+							role="button"
+							tabIndex={0}
+							onClick={() => onSelect(src.value)}
+							onKeyDown={(e) => e.key === 'Enter' && onSelect(src.value)}
+						>
+							<span className="wpcp-wizard-card-icon">{src.icon}</span>
+							<span className="wpcp-wizard-card-label">{src.label}</span>
+						</div>
+					)
+				)}
 			</div>
+			{(readyPatternsEnabled || aiBuilderEnabled) && (
+				<div className="wpcp-wizard-divider" aria-hidden="true">
+					<span />
+					{__('or', 'wp-carousel-free')}
+					<span />
+				</div>
+			)}
 			<div className="wpcp-wizard-footer-actions">
 				{readyPatternsEnabled && (
 					<Button isPrimary onClick={onOpenReadyPatterns}>
@@ -313,19 +369,24 @@ function StepOrientation({
 			</div>
 			<div className="wpcp-wizard-grid wpcp-wizard-orientation-grid">
 				{orientationItems.map(({ value, Icon, onlyPro }) => (
-					<div
-						key={value}
-						className={`wpcp-wizard-orient-card ${orientation === value ? 'is-active' : ''}${
-							onlyPro ? ' wpcp-pro-locked' : ''
-						}`}
-						role="button"
-						tabIndex={0}
-						onClick={() => !onlyPro && onSelect(value)}
-						onKeyDown={(e) => e.key === 'Enter' && !onlyPro && onSelect(value)}
-					>
-						<Icon value={null} />
-						{onlyPro && <SpProCardBadge />}
-					</div>
+					onlyPro ? (
+						// A Pro orientation selects nothing; the overlay's link is its only control.
+						<div key={value} className="wpcp-wizard-orient-card wpcp-pro-locked wpcp-wizard-upsell">
+							<Icon value={null} />
+							<ProUpgradeOverlay />
+						</div>
+					) : (
+						<div
+							key={value}
+							className={`wpcp-wizard-orient-card ${orientation === value ? 'is-active' : ''}`}
+							role="button"
+							tabIndex={0}
+							onClick={() => onSelect(value)}
+							onKeyDown={(e) => e.key === 'Enter' && onSelect(value)}
+						>
+							<Icon value={null} />
+						</div>
+					)
 				))}
 			</div>
 			<div className="wpcp-wizard-nav">

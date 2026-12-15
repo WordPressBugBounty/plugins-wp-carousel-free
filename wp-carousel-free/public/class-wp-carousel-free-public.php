@@ -237,10 +237,50 @@ class WP_Carousel_Free_Public {
 		if ( ! empty( $custom_css ) ) {
 			$the_wpcf_dynamic_css .= $custom_css;
 		}
+		// Every caller prints this inside a <style> element. Strip after minifying: removing
+		// line breaks can join a split `</st` + `yle` into a closing tag.
 		$dynamic_style = array(
-			'dynamic_css' => self::minify_output( $the_wpcf_dynamic_css ),
+			'dynamic_css' => self::sanitize_inline_css( self::minify_output( $the_wpcf_dynamic_css ) ),
 		);
 		return $dynamic_style;
+	}
+
+	/**
+	 * Strip the sequences that can end a <style> element or open markup inside it.
+	 *
+	 * The carousel settings and the Custom CSS option reach the page as raw CSS, so a value
+	 * holding `</style>` would close the element and let the rest run as HTML. Repeats until
+	 * nothing is removed, because removing one token can splice its neighbours into another.
+	 *
+	 * @param string $css CSS printed inside a <style> element.
+	 * @return string
+	 */
+	public static function sanitize_inline_css( $css ) {
+		$css = (string) $css;
+		do {
+			$css = str_ireplace( array( '</style', '<script', '<!--' ), '', $css, $removed );
+		} while ( $removed > 0 );
+
+		return $css;
+	}
+
+	/**
+	 * Sanitize the Custom CSS option before it is stored.
+	 *
+	 * The value is entity-decoded when printed, so an encoded `&lt;/style&gt;` has to be
+	 * decoded here too or it passes the check and becomes a real closing tag on output.
+	 *
+	 * @param mixed $css Submitted Custom CSS.
+	 * @return string
+	 */
+	public static function sanitize_custom_css( $css ) {
+		$css = is_scalar( $css ) ? (string) $css : '';
+		do {
+			$decoded = $css;
+			$css     = html_entity_decode( $decoded, ENT_QUOTES, 'UTF-8' );
+		} while ( $css !== $decoded );
+
+		return self::sanitize_inline_css( $css );
 	}
 
 	/**

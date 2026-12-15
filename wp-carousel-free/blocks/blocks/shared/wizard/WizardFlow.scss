@@ -25,11 +25,13 @@
 .wpcp-wizard-header {
 	margin-bottom: 4px;
 
+	// Matches the Pro picker's chooser header.
 	.wpcp-wizard-title {
 		font-size: 22px;
 		font-weight: 500;
+		line-height: 28px;
 		margin: 0 0 8px;
-		color: #111827;
+		color: #1e1e1e;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -38,14 +40,21 @@
 
 	.wpcp-wizard-title-icon {
 		display: inline-flex;
-		margin-top: 2px;
+		color: #17979e;
+		transform: translateY(2px);
+
+		svg {
+			max-height: 28px;
+		}
 	}
 
 	.wpcp-wizard-subtitle {
-		font-size: 16px;
-		color: #2F2F2F;
+		font-size: 15px;
+		color: #757575;
 		margin: 0;
 		font-weight: 400;
+		text-align: center;
+		text-wrap: pretty;
 	}
 }
 
@@ -110,6 +119,62 @@
 		.wpcp-wizard-card-icon,
 		.wpcp-wizard-card-label {
 			color: #19949E;
+		}
+	}
+}
+
+// Source step tiles follow the Pro picker's: 120 x 108 tiles, 18px apart, four to
+// a row, with a 36px icon box and a 14px regular label. Scoped to the source grid
+// so the orientation, video provider and external cards keep their own sizes.
+.wpcp-wizard-source-grid {
+	align-self: center;
+	width: 100%;
+	max-width: 552px;
+
+	> .wpcp-wizard-card {
+		width: 120px;
+		height: 108px;
+		padding: 0;
+		gap: 10px;
+		border-radius: 6px;
+		transition:
+			border-color 0.2s ease,
+			background-color 0.2s ease,
+			box-shadow 0.25s ease;
+
+		// A hover is a teal edge and a soft glow. No lift, tint or recolour.
+		&:hover:not(.wpcp-pro-locked),
+		&:focus-visible {
+			transform: none;
+			background-color: #fff;
+			border-color: #9ccfd2;
+			box-shadow: 0 4px 14px rgba(25, 148, 158, 0.14);
+
+			.wpcp-wizard-card-icon,
+			.wpcp-wizard-card-label {
+				color: inherit;
+			}
+		}
+
+		.wpcp-wizard-card-icon {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			width: 36px;
+			height: 36px;
+
+			svg {
+				width: 32px;
+				height: 32px;
+			}
+		}
+
+		.wpcp-wizard-card-label {
+			font-size: 14px;
+			font-weight: 400;
+			line-height: normal;
+			color: #1e1e1e;
+			white-space: nowrap;
 		}
 	}
 }
@@ -1376,5 +1441,101 @@
 	.wpcp-wizard-card-label {
 		// Matches $wpcp-pro-locked-opacity in components/pro/editor.scss.
 		opacity: 0.35;
+	}
+}
+
+// Source and orientation steps: a Pro card dims under a veil and shows an Upgrade
+// to Pro link in place of the corner crown while hovered or focused. The video
+// provider cards keep the crown and tooltip.
+.wpcp-wizard-upsell {
+	// The link is the card's only control, so the card itself is not a button.
+	cursor: default;
+
+	&::after {
+		content: '';
+		position: absolute;
+		inset: -1px;
+		border-radius: inherit;
+		background: rgba(30, 30, 30, 0.45);
+		opacity: 0;
+		transition: opacity 0.15s ease;
+		pointer-events: none;
+	}
+
+	.wpcp-pro-card-tooltip {
+		display: none;
+	}
+
+	.wpcp-wizard-card-upgrade {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		z-index: 6;
+		padding: 6px 10px;
+		border-radius: 3px;
+		background: #11a10c;
+		color: #fff;
+		font-size: 11px;
+		font-weight: 600;
+		line-height: 1.2;
+		white-space: nowrap;
+		text-decoration: none;
+		// Hidden with opacity, not visibility, so keyboard focus can still reach it
+		// and `:focus-within` on the card can reveal it.
+		opacity: 0;
+		pointer-events: none;
+		transform: translate(-50%, -40%);
+		transition:
+			opacity 0.15s ease,
+			transform 0.15s ease;
+
+		&:hover,
+		&:focus-visible {
+			background: #0f910b;
+			color: #fff;
+		}
+
+		&:focus-visible {
+			outline: 2px solid #fff;
+			outline-offset: 1px;
+			box-shadow: 0 0 0 4px #11a10c;
+		}
+	}
+
+	&:hover,
+	&:focus-within {
+		&::after {
+			opacity: 1;
+		}
+
+		// Outranks the always-visible corner rule in components/pro/editor.scss.
+		.wpcp-pro-badge.wpcp-pro-badge--corner {
+			opacity: 0;
+			visibility: hidden;
+		}
+
+		.wpcp-wizard-card-upgrade {
+			opacity: 1;
+			pointer-events: auto;
+			transform: translate(-50%, -50%);
+		}
+	}
+}
+
+// "or" rule between the source tiles and the Ready Patterns / AI shortcuts.
+.wpcp-wizard-divider {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	width: 100%;
+	max-width: 360px;
+	margin-top: 6px;
+	font-size: 13px;
+	color: #8c8f94;
+
+	span {
+		flex: 1 1 auto;
+		height: 1px;
+		background: #e0e0e0;
 	}
 }

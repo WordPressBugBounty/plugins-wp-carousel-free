@@ -1221,12 +1221,18 @@ class Block_Dynamic_Style {
 			return;
 		}
 
-		// Core's sidebars_widgets option and filter, in place of the private wp_get_sidebars_widgets().
-		$sidebars_widgets = apply_filters( 'sidebars_widgets', get_option( 'sidebars_widgets', array() ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core hook.
+		// Mirrors the private wp_get_sidebars_widgets(): the stored option carries an integer
+		// `array_version` entry that core strips before filtering, and `sidebars_widgets`
+		// callbacks (Polylang among them) iterate every entry as a sidebar's widget list.
+		$sidebars_widgets = get_option( 'sidebars_widgets', array() );
+		if ( is_array( $sidebars_widgets ) ) {
+			unset( $sidebars_widgets['array_version'] );
+		}
+
+		$sidebars_widgets = apply_filters( 'sidebars_widgets', $sidebars_widgets ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core hook.
 		if ( empty( $sidebars_widgets ) || ! is_array( $sidebars_widgets ) ) {
 			return;
 		}
-		unset( $sidebars_widgets['array_version'] );
 
 		foreach ( $sidebars_widgets as $sidebar_id => $widget_ids ) {
 			if ( 'wp_inactive_widgets' === $sidebar_id || ! is_array( $widget_ids ) ) {

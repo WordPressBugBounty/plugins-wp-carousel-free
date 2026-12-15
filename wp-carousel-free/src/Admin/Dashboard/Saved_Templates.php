@@ -133,17 +133,18 @@ class Saved_Templates {
 		register_post_type(
 			self::POST_TYPE,
 			array(
-				'labels'              => $labels,
-				'public'              => false,
-				'supports'            => array( 'title', 'editor', 'revisions' ),
-				'show_in_rest'        => true,
-				'hierarchical'        => false,
-				'rewrite'             => false,
-				'show_ui'             => current_user_can( 'manage_options' ),
-				'show_in_menu'        => false,
-				'show_in_nav_menu'    => true,
-				'exclude_from_search' => true,
-				'capability_type'     => 'page',
+				'labels'                => $labels,
+				'public'                => false,
+				'supports'              => array( 'title', 'editor', 'revisions' ),
+				'show_in_rest'          => true,
+				'rest_controller_class' => Saved_Templates_REST_Controller::class,
+				'hierarchical'          => false,
+				'rewrite'               => false,
+				'show_ui'               => current_user_can( 'manage_options' ),
+				'show_in_menu'          => false,
+				'show_in_nav_menu'      => true,
+				'exclude_from_search'   => true,
+				'capability_type'       => 'page',
 			)
 		);
 	}
@@ -214,7 +215,7 @@ class Saved_Templates {
 		}
 
 		$post = get_post( $id );
-		if ( ! $post || 'publish' !== $post->post_status || self::POST_TYPE !== $post->post_type ) {
+		if ( ! $post || 'publish' !== $post->post_status || self::POST_TYPE !== $post->post_type || post_password_required( $post ) ) {
 			return '';
 		}
 

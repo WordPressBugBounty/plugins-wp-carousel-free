@@ -258,6 +258,9 @@ SP_WPCF::createSection(
 				'id'       => 'wpcp_custom_css',
 				'type'     => 'code_editor',
 				'title'    => __( 'Custom CSS', 'wp-carousel-free' ),
+				// Replaces the framework's wp_kses_post(), which keeps `&lt;/style&gt;` as text
+				// that the front end then decodes into a real closing tag.
+				'sanitize' => array( 'WP_Carousel_Free_Public', 'sanitize_custom_css' ),
 				'settings' => array(
 					'mode'  => 'css',
 					'theme' => 'default',

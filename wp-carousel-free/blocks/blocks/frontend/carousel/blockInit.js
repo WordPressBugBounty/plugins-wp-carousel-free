@@ -6,6 +6,7 @@ import { parseConfig, isTilesLayout } from './config';
 import { initSwiperCarousel } from './swiperCarousel';
 import { initThumbnailsSliderCarousel } from './thumbnailsSlider';
 import { initBlockLightbox } from './lightbox';
+import { bindLazySlidePreload } from './lazySlides';
 
 function initBlock(blockRoot) {
 	if (blockRoot.dataset.wpcpInit) {
@@ -21,8 +22,11 @@ function initBlock(blockRoot) {
 		return;
 	}
 
+	// Every style branch shares this epilogue: init the layout engine, start
+	// loading the slides around the view, then stamp the init flag.
 	const finishInit = (initLayout, flag) => {
 		initLayout();
+		bindLazySlidePreload(blockRoot);
 		blockRoot.dataset.wpcpInit = blockRoot.dataset.wpcpSwiperInit ? flag : 'idle';
 	};
 

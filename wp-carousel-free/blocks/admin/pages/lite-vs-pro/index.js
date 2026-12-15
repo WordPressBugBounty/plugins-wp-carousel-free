@@ -110,6 +110,11 @@ const FEATURES = [
 		pro: 'yes',
 	},
 	{
+		title: __('Mix Content (Images, Videos & Audio in One Block)', 'wp-carousel-free'),
+		free: 'no',
+		pro: 'yes',
+	},
+	{
 		title: __('Create External (RSS & YouTube Feeds) & Mix-Content Carousel', 'wp-carousel-free'),
 		free: 'no',
 		pro: 'yes',
