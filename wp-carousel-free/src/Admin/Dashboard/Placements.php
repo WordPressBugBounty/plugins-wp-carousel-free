@@ -95,6 +95,11 @@ class Placements {
 	const SHORTCODE_SOURCE_META = 'sp_wpcp_upload_options'; // isolation-ignore — read-only label for the Classic shortcode row.
 
 	/**
+	 * Saved template post type.
+	 */
+	const TEMPLATE_POST_TYPE = Saved_Templates::POST_TYPE;
+
+	/**
 	 * Option holding when widgets were last saved; widget options carry no date.
 	 */
 	const WIDGETS_MODIFIED_OPTION = 'wpcp_placements_widgets_modified';
@@ -107,19 +112,96 @@ class Placements {
 	const WIDGET_OPTIONS = array( 'widget_block', 'widget_text', 'sidebars_widgets' );
 
 	/**
-	 * Most posts one scan reads; the report says when it was capped.
+	 * Posts one scan step reads. A Sync reads the whole site in steps of this
+	 * size, one request each, so every placement is found however large the
+	 * site is, and no request runs long ({@see self::scan_step()}).
 	 */
-	const MAX_POSTS = 500;
+	const BATCH_SIZE = 200;
 
 	/**
-	 * Option holding the last scan. Not a transient: nothing may expire it before a Sync.
+	 * What a scan reads, in order: the posts that may place something, then the
+	 * shortcodes and saved templates they may place.
+	 *
+	 * @var string[]
+	 */
+	const SCAN_PHASES = array( 'posts', 'shortcodes', 'templates' );
+
+	/**
+	 * Option holding the last complete scan: what each post places, and every
+	 * shortcode and saved template. Rows are built from it on each read, so a
+	 * post saved since only has to update its own entry. Not a transient:
+	 * nothing may expire it before a Sync.
 	 */
 	const CACHE_OPTION = 'wpcp_placements_report';
 
 	/**
+	 * Option holding the scan in progress: how far it has read. What each batch
+	 * found is kept apart, under SCAN_PART_OPTION, so a step writes only its own
+	 * batch and never rewrites everything found before it.
+	 */
+	const SCAN_OPTION = 'wpcp_placements_scan';
+
+	/**
+	 * Prefix of the options holding what each batch of the scan in progress found, numbered from 0.
+	 */
+	const SCAN_PART_OPTION = 'wpcp_placements_scan_part_';
+
+	/**
+	 * Option holding the ids of the posts changed while a scan runs. Its last
+	 * step reads them again, so a post edited, emptied or deleted after the scan
+	 * passed it is listed as it stands at the end.
+	 */
+	const SCAN_DIRTY_OPTION = 'wpcp_placements_scan_dirty';
+
+	/**
+	 * A scan with no step for this long was left behind (its tab closed), and is cleared.
+	 */
+	const SCAN_TIMEOUT = 600;
+
+	/**
+	 * Option row used as a lock, so a scan step and a save in another request
+	 * never write over each other's changes.
+	 */
+	const LOCK_OPTION = 'wpcp_placements_lock';
+
+	/**
+	 * Seconds after which a lock is taken to be left by a request that died.
+	 */
+	const LOCK_TIMEOUT = 30;
+
+	/**
+	 * Posts changed in one request above which the report is marked for a full
+	 * scan instead of read again at shutdown (an import, a bulk edit).
+	 */
+	const MAX_QUEUED = 1000;
+
+	/**
+	 * Option holding the ids of every post the stored report lists (placements,
+	 * shortcodes and saved templates), so a save or delete can tell whether it
+	 * touched the report without reading it.
+	 */
+	const INDEX_OPTION = 'wpcp_placements_index';
+
+	/**
 	 * Shape version of the stored report; an older shape is scanned again.
 	 */
-	const CACHE_VERSION = 1;
+	const CACHE_VERSION = 2;
+
+	/**
+	 * Posts saved, deleted or re-laid-out by a page builder in this request,
+	 * refreshed once at shutdown. Keyed by site first: on multisite a plugin may
+	 * save a post on another site through switch_to_blog().
+	 *
+	 * @var array<int, array<int, true>> Blog id → post id → true.
+	 */
+	private static $changed_posts = array();
+
+	/**
+	 * Sites where more than MAX_QUEUED posts changed in this request.
+	 *
+	 * @var array<int, true>
+	 */
+	private static $overflowed = array();
 
 	/**
 	 * Statuses a placement is listed under.
@@ -144,7 +226,7 @@ class Placements {
 		'wp_font_face',
 		'attachment',
 		self::SHORTCODE_POST_TYPE,
-		Saved_Templates::POST_TYPE,
+		self::TEMPLATE_POST_TYPE,
 	);
 
 	/**
@@ -596,7 +678,9 @@ class Placements {
 	}
 
 	/**
-	 * Stamp widget saves from any screen; the block widget editor saves over REST.
+	 * Stamp widget saves from any screen, and keep the stored report in step
+	 * with posts as they are saved, trashed or deleted. Not admin-guarded: the
+	 * block editors save over REST, which is not an admin request.
 	 *
 	 * @return void
 	 */
@@ -605,6 +689,14 @@ class Placements {
 			add_action( 'add_option_' . $option, array( __CLASS__, 'touch_widgets' ) );
 			add_action( 'update_option_' . $option, array( __CLASS__, 'touch_widgets' ) );
 		}
+
+		add_action( 'save_post', array( __CLASS__, 'queue_post' ) );
+		add_action( 'deleted_post', array( __CLASS__, 'queue_post' ) );
+		// Page builders save their layout as post meta, sometimes after the post itself.
+		foreach ( array( 'added_post_meta', 'updated_post_meta', 'deleted_post_meta' ) as $hook ) {
+			add_action( $hook, array( __CLASS__, 'queue_post_meta' ), 10, 3 );
+		}
+		add_action( 'shutdown', array( __CLASS__, 'refresh_changed_posts' ) );
 	}
 
 	/**
@@ -617,29 +709,15 @@ class Placements {
 	}
 
 	/**
-	 * The placements report: the stored one, or a fresh scan on the first visit or when forced.
+	 * The placements report as last scanned, kept current by every save since.
 	 *
-	 * @param bool $force Scan the site again and replace the stored report.
-	 * @return array<string, mixed> Report: rows, capped, scannedAt.
+	 * @return array<string, mixed>|null Report (rows, scannedAt), or null when
+	 *                                   the site has to be scanned first.
 	 */
-	public static function report( $force = false ) {
+	public static function report() {
 		$cached = get_option( self::CACHE_OPTION );
 
-		if ( ! $force && self::is_current_cache( $cached ) ) {
-			return $cached['report'];
-		}
-
-		$report = self::scan();
-		update_option(
-			self::CACHE_OPTION,
-			array(
-				'version' => self::CACHE_VERSION,
-				'report'  => $report,
-			),
-			false
-		);
-
-		return $report;
+		return self::is_current_cache( $cached ) && empty( $cached['stale'] ) ? self::report_from( $cached ) : null;
 	}
 
 	/**
@@ -650,11 +728,11 @@ class Placements {
 	 */
 	public static function is_current_cache( $cached ) {
 		return is_array( $cached )
-			&& isset( $cached['version'], $cached['report'] )
+			&& isset( $cached['version'], $cached['scannedAt'], $cached['locations'], $cached['shortcodes'], $cached['templates'] )
 			&& self::CACHE_VERSION === $cached['version']
-			&& is_array( $cached['report'] )
-			&& isset( $cached['report']['rows'] )
-			&& is_array( $cached['report']['rows'] );
+			&& is_array( $cached['locations'] )
+			&& is_array( $cached['shortcodes'] )
+			&& is_array( $cached['templates'] );
 	}
 
 	/**
@@ -667,117 +745,798 @@ class Placements {
 	}
 
 	/**
-	 * Whether a stored value is a current report with at least one row.
+	 * Whether a stored report has at least one row, without building them. A
+	 * report waiting for a new scan, or stored in the older shape, still
+	 * answers: it was right when stored, and the dashboard rescans on its own.
 	 *
 	 * @param mixed $cached What the cache option holds.
-	 * @return bool|null Null when the value is not a report this version can serve.
+	 * @return bool|null Null when the value is no report at all.
 	 */
 	public static function cache_has_rows( $cached ) {
+		// The older shape stored the built rows.
+		if ( is_array( $cached ) && isset( $cached['report']['rows'] ) && is_array( $cached['report']['rows'] ) ) {
+			return count( $cached['report']['rows'] ) > 0;
+		}
 		if ( ! self::is_current_cache( $cached ) ) {
 			return null;
 		}
 
-		return count( $cached['report']['rows'] ) > 0;
+		// Every shortcode and saved template is a row, placed or not, so a
+		// location adds one of its own only through its blocks.
+		if ( ! empty( $cached['shortcodes'] ) || ! empty( $cached['templates'] ) ) {
+			return true;
+		}
+		$locations   = $cached['locations'];
+		$locations[] = self::widget_location();
+		foreach ( $locations as $location ) {
+			if ( ! empty( $location['blocks'] ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
-	 * Read every place that shows a carousel, and what it shows.
+	 * Start a full scan of the site.
 	 *
+	 * @param bool $resume Join a scan already running instead of replacing it:
+	 *                     a first visit's scan, so two admins opening the
+	 *                     dashboard at once share one. A Sync always starts over.
+	 * @return array{token: string, scanned: int, total: int, done: bool} Progress.
+	 */
+	public static function start_scan( $resume = false ) {
+		return self::locked(
+			static function () use ( $resume ) {
+				$running = get_option( self::SCAN_OPTION );
+				if ( self::is_scan_state( $running ) ) {
+					if ( $resume && self::is_live_scan( $running ) ) {
+						return self::scan_progress( $running, false );
+					}
+					self::clear_scan( $running );
+				}
+
+				$state = array(
+					'token'   => wp_generate_password( 20, false ),
+					'batch'   => max( 1, (int) apply_filters( 'wpcpf_placements_scan_batch_size', self::BATCH_SIZE ) ),
+					'phase'   => 0,
+					'cursor'  => 0,
+					'scanned' => 0,
+					'total'   => self::count_scan_items(),
+					'parts'   => 0,
+					'touched' => time(),
+				);
+
+				delete_option( self::SCAN_DIRTY_OPTION );
+				update_option( self::SCAN_OPTION, $state, false );
+
+				return self::scan_progress( $state, false );
+			}
+		);
+	}
+
+	/**
+	 * Read the next batch of the scan in progress. The last batch stores the
+	 * report and returns it with the progress.
+	 *
+	 * Each phase is read in post id order from where the last batch stopped,
+	 * not by date, so a post edited during the scan neither moves out of reach
+	 * nor is read twice; the last batch reads every post changed meanwhile again.
+	 *
+	 * @param string $token The scan's token, from start_scan().
+	 * @return array<string, mixed>|\WP_Error Progress, plus `report` once done;
+	 *                                        an error when the scan is gone.
+	 */
+	public static function scan_step( $token ) {
+		return self::locked(
+			static function () use ( $token ) {
+				$state = get_option( self::SCAN_OPTION );
+
+				if ( ! self::is_scan_state( $state ) || ! hash_equals( $state['token'], (string) $token ) ) {
+					return new \WP_Error(
+						'wpcp_placements_scan_replaced',
+						__( 'A newer scan replaced this one. Sync again to see the latest placements.', 'wp-carousel-free' )
+					);
+				}
+
+				$phase = self::SCAN_PHASES[ $state['phase'] ];
+				$ids   = self::next_scan_ids( $phase, $state['cursor'], $state['batch'] );
+				$found = array(
+					'locations'  => 'posts' === $phase ? self::read_locations( $ids ) : array(),
+					'shortcodes' => 'shortcodes' === $phase ? self::read_sources( $phase, $ids ) : array(),
+					'templates'  => 'templates' === $phase ? self::read_sources( $phase, $ids ) : array(),
+				);
+				if ( array_filter( $found ) ) {
+					update_option( self::SCAN_PART_OPTION . $state['parts'], $found, false );
+					++$state['parts'];
+				}
+
+				$state['scanned'] += count( $ids );
+				$state['touched']  = time();
+				if ( count( $ids ) < $state['batch'] ) {
+					++$state['phase'];
+					$state['cursor'] = 0;
+				} else {
+					$state['cursor'] = (int) end( $ids );
+				}
+
+				if ( count( self::SCAN_PHASES ) > $state['phase'] ) {
+					update_option( self::SCAN_OPTION, $state, false );
+					return self::scan_progress( $state, false );
+				}
+
+				$cached = self::finish_scan( $state );
+
+				return self::scan_progress( $state, true ) + array( 'report' => self::report_from( $cached ) );
+			}
+		);
+	}
+
+	/**
+	 * Queue a saved or deleted post for refresh at the end of the request.
+	 *
+	 * @param int $post_id Post id.
+	 * @return void
+	 */
+	public static function queue_post( $post_id ) {
+		$post_id = absint( $post_id );
+		// A revision is never a placement; its post's own save is.
+		if ( ! $post_id || wp_is_post_revision( $post_id ) ) {
+			return;
+		}
+
+		$blog_id = get_current_blog_id();
+		if ( isset( self::$overflowed[ $blog_id ] ) ) {
+			return;
+		}
+		if ( isset( self::$changed_posts[ $blog_id ] ) && count( self::$changed_posts[ $blog_id ] ) >= self::MAX_QUEUED ) {
+			self::$overflowed[ $blog_id ] = true;
+			unset( self::$changed_posts[ $blog_id ] );
+			return;
+		}
+
+		self::$changed_posts[ $blog_id ][ $post_id ] = true;
+	}
+
+	/**
+	 * Queue a post whose page-builder layout changed, or was switched on or off.
+	 *
+	 * @param int|int[] $meta_id  Meta id(s), unused.
+	 * @param int       $post_id  Post id.
+	 * @param string    $meta_key Meta key.
+	 * @return void
+	 */
+	public static function queue_post_meta( $meta_id, $post_id, $meta_key ) {
+		if ( in_array( $meta_key, self::builder_meta_keys(), true ) ) {
+			self::queue_post( $post_id );
+		}
+	}
+
+	/**
+	 * Bring the stored report, and any scan in progress, in step with the posts
+	 * changed in this request, on each site they were changed on.
+	 *
+	 * Runs at shutdown so a post is read once, after its builder meta is saved
+	 * too. A change that neither places nor removes a placement reads only the
+	 * small id index, never the report itself.
+	 *
+	 * @return void
+	 */
+	public static function refresh_changed_posts() {
+		$changed             = self::$changed_posts;
+		$overflowed          = self::$overflowed;
+		self::$changed_posts = array();
+		self::$overflowed    = array();
+
+		$current_blog = get_current_blog_id();
+		foreach ( array_keys( $changed + $overflowed ) as $blog_id ) {
+			$switch = is_multisite() && $current_blog !== $blog_id;
+			if ( $switch ) {
+				switch_to_blog( $blog_id );
+			}
+
+			if ( isset( $overflowed[ $blog_id ] ) ) {
+				self::mark_for_scan();
+			} else {
+				self::refresh_posts( array_keys( $changed[ $blog_id ] ) );
+			}
+
+			if ( $switch ) {
+				restore_current_blog();
+			}
+		}
+	}
+
+	/**
+	 * Refresh the current site's report for the given changed posts, and note
+	 * them for a scan in progress, which reads them again when it finishes.
+	 *
+	 * @param int[] $ids Changed post ids.
+	 * @return void
+	 */
+	private static function refresh_posts( array $ids ) {
+		$scanning = self::is_scan_state( get_option( self::SCAN_OPTION ) );
+		$index    = get_option( self::INDEX_OPTION, array() );
+		$index    = is_array( $index ) ? $index : array();
+		$relevant = array();
+		foreach ( array_chunk( $ids, self::BATCH_SIZE ) as $chunk ) {
+			$relevant = array_merge( $relevant, self::relevant_changes( $chunk, $index ) );
+		}
+
+		if ( empty( $relevant ) && ! $scanning ) {
+			return;
+		}
+
+		self::locked(
+			static function () use ( $ids, $relevant ) {
+				$state = get_option( self::SCAN_OPTION );
+				if ( self::is_scan_state( $state ) ) {
+					if ( self::is_live_scan( $state ) ) {
+						self::note_scan_changes( $state, $ids );
+					} else {
+						self::clear_scan( $state );
+					}
+				}
+
+				$cached = get_option( self::CACHE_OPTION );
+				if ( ! empty( $relevant ) && self::is_current_cache( $cached ) && empty( $cached['stale'] ) ) {
+					foreach ( array_chunk( $relevant, self::BATCH_SIZE ) as $chunk ) {
+						$cached = self::apply_changes( $cached, $chunk );
+					}
+					self::store_report( $cached );
+				}
+			}
+		);
+	}
+
+	/**
+	 * Note posts changed while a scan runs. Every change counts, not just one
+	 * the stored report knows of: the scan may already have read the post.
+	 *
+	 * @param array<string, mixed> $state Scan state.
+	 * @param int[]                $ids   Changed post ids.
+	 * @return void
+	 */
+	private static function note_scan_changes( array $state, array $ids ) {
+		if ( ! empty( $state['stale'] ) ) {
+			return;
+		}
+
+		$dirty = get_option( self::SCAN_DIRTY_OPTION, array() );
+		$dirty = ( is_array( $dirty ) ? $dirty : array() ) + array_fill_keys( $ids, 1 );
+
+		// Too many to read again in one step: the scan's result is marked for another.
+		if ( count( $dirty ) > self::MAX_QUEUED ) {
+			$state['stale'] = true;
+			update_option( self::SCAN_OPTION, $state, false );
+			delete_option( self::SCAN_DIRTY_OPTION );
+			return;
+		}
+
+		update_option( self::SCAN_DIRTY_OPTION, $dirty, false );
+	}
+
+	/**
+	 * Mark the current site's report, and any scan in progress, for a full scan
+	 * on the next dashboard visit: too many posts changed to read them at shutdown.
+	 *
+	 * @return void
+	 */
+	private static function mark_for_scan() {
+		self::locked(
+			static function () {
+				$cached = get_option( self::CACHE_OPTION );
+				if ( self::is_current_cache( $cached ) && empty( $cached['stale'] ) ) {
+					$cached['stale'] = true;
+					update_option( self::CACHE_OPTION, $cached, false );
+				}
+
+				$state = get_option( self::SCAN_OPTION );
+				if ( self::is_scan_state( $state ) && empty( $state['stale'] ) ) {
+					$state['stale'] = true;
+					update_option( self::SCAN_OPTION, $state, false );
+				}
+			}
+		);
+	}
+
+	/**
+	 * Of the changed posts, those whose change the report has to take in: one
+	 * the report listed before (which covers a deleted one), a listed shortcode
+	 * or saved template, or a post that places something now.
+	 *
+	 * @param int[]           $ids   Changed post ids.
+	 * @param array<int, int> $index Ids of the posts the report lists.
+	 * @return int[]
+	 */
+	private static function relevant_changes( array $ids, array $index ) {
+		_prime_post_caches( $ids, false, false );
+		$meta     = self::builder_meta( $ids );
+		$relevant = array();
+
+		foreach ( $ids as $id ) {
+			$post = get_post( $id );
+			if ( isset( $index[ $id ] ) ) {
+				$relevant[] = $id;
+			} elseif ( $post && in_array( $post->post_type, array( self::SHORTCODE_POST_TYPE, self::TEMPLATE_POST_TYPE ), true ) ) {
+				// Not the auto-draft "Add New" creates: it lists nowhere.
+				if ( in_array( $post->post_status, self::STATUSES, true ) ) {
+					$relevant[] = $id;
+				}
+			} elseif ( $post && self::has_marker( $post, isset( $meta[ $id ] ) ? $meta[ $id ] : array() ) ) {
+				$relevant[] = $id;
+			}
+		}
+
+		return $relevant;
+	}
+
+	/**
+	 * A report with the given posts read again: each placement listed, updated
+	 * or dropped as the post now stands.
+	 *
+	 * @param array<string, mixed> $data Stored report (locations, shortcodes, templates).
+	 * @param int[]                $ids  Post ids.
 	 * @return array<string, mixed>
 	 */
-	private static function scan() {
-		global $wpdb;
-
-		$types = array_values( array_diff( get_post_types( array(), 'names' ), self::EXCLUDED_TYPES ) );
-
-		if ( empty( $types ) ) {
-			return self::empty_report();
-		}
-
-		// The LIKE only narrows the read; parse_blocks() and the shortcode matcher decide.
-		$markers = array( '<!-- wp:' . self::BLOCK_PREFIX, '<!-- wp:' . self::SHORTCODE_BLOCK, '<!-- wp:' . self::DIVI5_BLOCK );
-		foreach ( array_keys( self::SHORTCODE_TAGS ) as $tag ) {
-			$markers[] = '[' . $tag;
-		}
-
-		$likes = array();
-		foreach ( $markers as $marker ) {
-			$likes[] = '%' . $wpdb->esc_like( $marker ) . '%';
-		}
-
-		$type_placeholders   = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
-		$status_placeholders = implode( ', ', array_fill( 0, count( self::STATUSES ), '%s' ) );
-		$like_clauses        = implode( ' OR ', array_fill( 0, count( $likes ), 'post_content LIKE %s' ) );
-
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- one bounded read, cached in an option; placeholders are built from counted arrays.
-		$ids = $wpdb->get_col(
-			$wpdb->prepare(
-				"SELECT ID FROM {$wpdb->posts} WHERE post_type IN ( {$type_placeholders} ) AND post_status IN ( {$status_placeholders} ) AND ( {$like_clauses} ) ORDER BY post_modified_gmt DESC LIMIT %d",
-				array_merge( $types, self::STATUSES, $likes, array( self::MAX_POSTS + 1 ) )
-			)
+	private static function apply_changes( array $data, array $ids ) {
+		$locations = self::read_locations( $ids );
+		$sources   = array(
+			'shortcodes' => self::read_sources( 'shortcodes', $ids ),
+			'templates'  => self::read_sources( 'templates', $ids ),
 		);
 
-		// Page builders keep their layouts in post meta, not post content.
-		$builder_markers = array_keys( self::BUILDER_ELEMENTS );
-		foreach ( array_keys( self::SHORTCODE_TAGS ) as $tag ) {
-			$builder_markers[] = '[' . $tag;
+		foreach ( $ids as $id ) {
+			unset( $data['locations'][ 'post-' . $id ], $data['shortcodes'][ $id ], $data['templates'][ $id ] );
 		}
-		$builder_likes = array();
-		foreach ( $builder_markers as $marker ) {
-			$builder_likes[] = '%' . $wpdb->esc_like( $marker ) . '%';
-		}
-		$meta_keys         = array_keys( self::BUILDER_META );
-		$key_placeholders  = implode( ', ', array_fill( 0, count( $meta_keys ), '%s' ) );
-		$meta_like_clauses = implode( ' OR ', array_fill( 0, count( $builder_likes ), 'pm.meta_value LIKE %s' ) );
 
-		$builder_ids = $wpdb->get_col(
-			$wpdb->prepare(
-				"SELECT DISTINCT p.ID, p.post_modified_gmt FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key IN ( {$key_placeholders} ) AND p.post_type IN ( {$type_placeholders} ) AND p.post_status IN ( {$status_placeholders} ) AND ( {$meta_like_clauses} ) ORDER BY p.post_modified_gmt DESC LIMIT %d",
-				array_merge( $meta_keys, $types, self::STATUSES, $builder_likes, array( self::MAX_POSTS + 1 ) )
-			)
+		$data['locations']  = array_merge( $data['locations'], $locations );
+		$data['shortcodes'] = $sources['shortcodes'] + $data['shortcodes'];
+		$data['templates']  = $sources['templates'] + $data['templates'];
+
+		return $data;
+	}
+
+	/**
+	 * Put a finished scan's batches together, read again the posts changed
+	 * while it ran, store the result as the report and clear the scan.
+	 *
+	 * @param array<string, mixed> $state Scan state.
+	 * @return array<string, mixed> The report, in its stored shape.
+	 */
+	private static function finish_scan( array $state ) {
+		$cached = array(
+			'version'    => self::CACHE_VERSION,
+			'scannedAt'  => time(),
+			'locations'  => array(),
+			'shortcodes' => array(),
+			'templates'  => array(),
 		);
-		// phpcs:enable
 
-		$capped      = count( $ids ) > self::MAX_POSTS || count( $builder_ids ) > self::MAX_POSTS;
-		$builder_ids = array_map( 'absint', (array) $builder_ids );
-		$ids         = array_values( array_unique( array_merge( array_map( 'absint', (array) $ids ), $builder_ids ) ) );
-		$locations   = array();
-
-		// One batched read for every post and its terms (for permalinks).
-		_prime_post_caches( $ids, true, false );
-
-		// Both lists are newest first; merged, they are re-sorted before the cap.
-		$posts = array_filter( array_map( 'get_post', $ids ) );
-		usort(
-			$posts,
-			static function ( $first, $second ) {
-				return strcmp( $second->post_modified_gmt, $first->post_modified_gmt );
-			}
-		);
-		$posts        = array_slice( $posts, 0, self::MAX_POSTS );
-		$builder_meta = self::builder_meta( array_intersect( $builder_ids, wp_list_pluck( $posts, 'ID' ) ) );
-
-		foreach ( $posts as $post ) {
-			$location = self::post_location( $post, isset( $builder_meta[ $post->ID ] ) ? $builder_meta[ $post->ID ] : array() );
-			if ( $location ) {
-				$locations[] = $location;
+		for ( $part = 0; $part < $state['parts']; $part++ ) {
+			$found = get_option( self::SCAN_PART_OPTION . $part );
+			foreach ( array( 'locations', 'shortcodes', 'templates' ) as $field ) {
+				if ( isset( $found[ $field ] ) && is_array( $found[ $field ] ) ) {
+					$cached[ $field ] = $found[ $field ] + $cached[ $field ];
+				}
 			}
 		}
 
-		$widgets = self::widget_location();
+		$dirty = get_option( self::SCAN_DIRTY_OPTION );
+		if ( ! empty( $state['stale'] ) ) {
+			$cached['stale'] = true;
+		} elseif ( is_array( $dirty ) ) {
+			foreach ( array_chunk( array_keys( $dirty ), self::BATCH_SIZE ) as $chunk ) {
+				$cached = self::apply_changes( $cached, $chunk );
+			}
+		}
+
+		self::store_report( $cached );
+		self::clear_scan( $state );
+
+		return $cached;
+	}
+
+	/**
+	 * Delete a scan's state, its batches and the posts it noted as changed.
+	 *
+	 * @param array<string, mixed> $state Scan state.
+	 * @return void
+	 */
+	private static function clear_scan( array $state ) {
+		for ( $part = 0; $part < (int) $state['parts']; $part++ ) {
+			delete_option( self::SCAN_PART_OPTION . $part );
+		}
+		delete_option( self::SCAN_DIRTY_OPTION );
+		delete_option( self::SCAN_OPTION );
+	}
+
+	/**
+	 * Store a report and the index of the posts it lists.
+	 *
+	 * @param array<string, mixed> $cached Report in its stored shape.
+	 * @return void
+	 */
+	private static function store_report( array $cached ) {
+		$index = array();
+		foreach ( array_keys( $cached['locations'] ) as $key ) {
+			$index[ absint( substr( (string) $key, 5 ) ) ] = 1;
+		}
+		foreach ( array_merge( array_keys( $cached['shortcodes'] ), array_keys( $cached['templates'] ) ) as $id ) {
+			$index[ absint( $id ) ] = 1;
+		}
+
+		update_option( self::CACHE_OPTION, $cached, false );
+		update_option( self::INDEX_OPTION, $index, false );
+	}
+
+	/**
+	 * The table rows for a stored report. The active widgets are read as they
+	 * stand: they are a few options, not worth storing.
+	 *
+	 * @param array<string, mixed> $cached Report in its stored shape.
+	 * @return array{rows: array, scannedAt: int}
+	 */
+	private static function report_from( array $cached ) {
+		$locations = array_values( $cached['locations'] );
+		$widgets   = self::widget_location();
 		if ( $widgets ) {
 			$locations[] = $widgets;
 		}
 
-		$shortcodes = self::sources( self::SHORTCODE_POST_TYPE );
-		$templates  = self::sources( Saved_Templates::POST_TYPE );
-		$capped     = $capped || count( $shortcodes ) >= self::MAX_POSTS || count( $templates ) >= self::MAX_POSTS;
-
 		return array(
-			'rows'      => self::build_rows( $locations, $shortcodes, $templates ),
-			'capped'    => $capped,
-			'scannedAt' => time(),
+			'rows'      => self::build_rows( $locations, $cached['shortcodes'], $cached['templates'] ),
+			'scannedAt' => (int) $cached['scannedAt'],
 		);
+	}
+
+	/**
+	 * Run work that reads and writes the stored report or the scan holding a
+	 * lock, so two requests never write over each other's changes, and reading
+	 * what another request wrote while this one waited.
+	 *
+	 * @param callable $work Work to run.
+	 * @return mixed What the work returns.
+	 */
+	private static function locked( callable $work ) {
+		$locked = self::acquire_lock();
+
+		$options    = array( self::CACHE_OPTION, self::INDEX_OPTION, self::SCAN_OPTION, self::SCAN_DIRTY_OPTION );
+		$notoptions = wp_cache_get( 'notoptions', 'options' );
+		foreach ( $options as $option ) {
+			wp_cache_delete( $option, 'options' );
+			unset( $notoptions[ $option ] );
+		}
+		if ( is_array( $notoptions ) ) {
+			wp_cache_set( 'notoptions', $notoptions, 'options' );
+		}
+
+		try {
+			return $work();
+		} finally {
+			if ( $locked ) {
+				self::release_lock();
+			}
+		}
+	}
+
+	/**
+	 * Take the lock: an option row only one request can insert. Waits up to
+	 * five seconds, then goes on without it rather than drop the change.
+	 *
+	 * @return bool Whether this request holds the lock.
+	 */
+	private static function acquire_lock() {
+		global $wpdb;
+
+		for ( $attempt = 0; $attempt < 50; $attempt++ ) {
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- the lock must bypass the options cache.
+			$inserted = $wpdb->query(
+				$wpdb->prepare(
+					"INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' )",
+					self::LOCK_OPTION,
+					(string) time()
+				)
+			);
+			if ( $inserted ) {
+				return true;
+			}
+
+			$held_since = (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::LOCK_OPTION ) );
+			// phpcs:enable
+			if ( $held_since && time() - self::LOCK_TIMEOUT > $held_since ) {
+				// Left by a request that died while holding it.
+				self::release_lock();
+				continue;
+			}
+
+			usleep( 100000 );
+		}
+
+		return false;
+	}
+
+	/**
+	 * Release the lock.
+	 *
+	 * @return void
+	 */
+	private static function release_lock() {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- the lock must bypass the options cache.
+		$wpdb->delete( $wpdb->options, array( 'option_name' => self::LOCK_OPTION ) );
+	}
+
+	/**
+	 * Whether a stored value is a scan in progress this version can continue.
+	 *
+	 * @param mixed $state What the scan option holds.
+	 * @return bool
+	 */
+	private static function is_scan_state( $state ) {
+		return is_array( $state )
+			&& isset( $state['token'], $state['batch'], $state['phase'], $state['cursor'], $state['scanned'], $state['total'], $state['parts'], $state['touched'] )
+			&& is_string( $state['token'] )
+			&& isset( self::SCAN_PHASES[ $state['phase'] ] );
+	}
+
+	/**
+	 * Whether a scan is still being run: a step was taken recently.
+	 *
+	 * @param array<string, mixed> $state Scan state.
+	 * @return bool
+	 */
+	private static function is_live_scan( array $state ) {
+		return time() - self::SCAN_TIMEOUT < (int) $state['touched'];
+	}
+
+	/**
+	 * What the dashboard shows of a scan's progress.
+	 *
+	 * @param array<string, mixed> $state Scan state.
+	 * @param bool                 $done  Whether the scan has finished.
+	 * @return array{token: string, scanned: int, total: int, done: bool}
+	 */
+	private static function scan_progress( array $state, $done ) {
+		return array(
+			'token'   => $state['token'],
+			'scanned' => (int) $state['scanned'],
+			// Posts added while the scan runs can take it past the first count.
+			'total'   => max( (int) $state['total'], (int) $state['scanned'] ),
+			'done'    => (bool) $done,
+		);
+	}
+
+	/**
+	 * How many posts, shortcodes and saved templates a scan will read.
+	 *
+	 * @return int
+	 */
+	private static function count_scan_items() {
+		global $wpdb;
+
+		$total      = 0;
+		$candidates = self::post_candidates_clause();
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- counts for a progress bar; placeholders are built from counted arrays.
+		if ( $candidates ) {
+			$total += (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} p WHERE {$candidates[0]}", $candidates[1] ) );
+		}
+
+		$status_placeholders = implode( ', ', array_fill( 0, count( self::STATUSES ), '%s' ) );
+		foreach ( array( self::SHORTCODE_POST_TYPE, self::TEMPLATE_POST_TYPE ) as $post_type ) {
+			$total += (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status IN ( {$status_placeholders} )",
+					array_merge( array( $post_type ), self::STATUSES )
+				)
+			);
+		}
+		// phpcs:enable
+
+		return $total;
+	}
+
+	/**
+	 * The next batch of post ids a scan phase reads, after the given id.
+	 *
+	 * @param string $phase  One of SCAN_PHASES.
+	 * @param int    $cursor Last id read; 0 to start the phase.
+	 * @param int    $limit  Batch size.
+	 * @return int[] Ascending ids.
+	 */
+	private static function next_scan_ids( $phase, $cursor, $limit ) {
+		global $wpdb;
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- one bounded batch per request; placeholders are built from counted arrays.
+		if ( 'posts' === $phase ) {
+			$candidates = self::post_candidates_clause();
+			if ( ! $candidates ) {
+				return array();
+			}
+			$ids = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT p.ID FROM {$wpdb->posts} p WHERE {$candidates[0]} AND p.ID > %d ORDER BY p.ID ASC LIMIT %d",
+					array_merge( $candidates[1], array( (int) $cursor, (int) $limit ) )
+				)
+			);
+		} else {
+			$status_placeholders = implode( ', ', array_fill( 0, count( self::STATUSES ), '%s' ) );
+			$ids                 = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT ID FROM {$wpdb->posts} WHERE post_type = %s AND post_status IN ( {$status_placeholders} ) AND ID > %d ORDER BY ID ASC LIMIT %d",
+					array_merge( array( self::source_post_type( $phase ) ), self::STATUSES, array( (int) $cursor, (int) $limit ) )
+				)
+			);
+		}
+		// phpcs:enable
+
+		return array_map( 'absint', (array) $ids );
+	}
+
+	/**
+	 * The WHERE clause, over `{$wpdb->posts} p`, that picks every post that may
+	 * place something: carousel markup in its content, or in a page builder's
+	 * layout meta. The LIKEs only narrow the read; parse_blocks() and the
+	 * shortcode and builder readers decide.
+	 *
+	 * @return array{0: string, 1: array}|null SQL with placeholders and its
+	 *                                         values, or null when no post type can hold one.
+	 */
+	private static function post_candidates_clause() {
+		global $wpdb;
+
+		$types = array_values( array_diff( get_post_types( array(), 'names' ), self::EXCLUDED_TYPES ) );
+		if ( empty( $types ) ) {
+			return null;
+		}
+
+		$markers = array( '<!-- wp:' . self::BLOCK_PREFIX, '<!-- wp:' . self::SHORTCODE_BLOCK, '<!-- wp:' . self::DIVI5_BLOCK );
+		foreach ( array_keys( self::SHORTCODE_TAGS ) as $tag ) {
+			$markers[] = '[' . $tag;
+		}
+		$builder_markers = array_keys( self::BUILDER_ELEMENTS );
+		foreach ( array_keys( self::SHORTCODE_TAGS ) as $tag ) {
+			$builder_markers[] = '[' . $tag;
+		}
+
+		$content_likes = array();
+		foreach ( $markers as $marker ) {
+			$content_likes[] = '%' . $wpdb->esc_like( $marker ) . '%';
+		}
+		$meta_likes = array();
+		foreach ( $builder_markers as $marker ) {
+			$meta_likes[] = '%' . $wpdb->esc_like( $marker ) . '%';
+		}
+		$meta_keys = array_keys( self::BUILDER_META );
+
+		$sql = sprintf(
+			'p.post_type IN ( %1$s ) AND p.post_status IN ( %2$s ) AND ( %3$s OR EXISTS ( SELECT 1 FROM %4$s pm WHERE pm.post_id = p.ID AND pm.meta_key IN ( %5$s ) AND ( %6$s ) ) )',
+			implode( ', ', array_fill( 0, count( $types ), '%s' ) ),
+			implode( ', ', array_fill( 0, count( self::STATUSES ), '%s' ) ),
+			implode( ' OR ', array_fill( 0, count( $content_likes ), 'p.post_content LIKE %s' ) ),
+			$wpdb->postmeta,
+			implode( ', ', array_fill( 0, count( $meta_keys ), '%s' ) ),
+			implode( ' OR ', array_fill( 0, count( $meta_likes ), 'pm.meta_value LIKE %s' ) )
+		);
+
+		return array( $sql, array_merge( $types, self::STATUSES, $content_likes, $meta_keys, $meta_likes ) );
+	}
+
+	/**
+	 * What each of the given posts places, keyed `post-<id>`. Posts that place
+	 * nothing, or are gone, trashed or of an excluded type, are left out.
+	 *
+	 * @param int[] $ids Post ids.
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function read_locations( array $ids ) {
+		$ids = array_values( array_filter( array_map( 'absint', $ids ) ) );
+		if ( empty( $ids ) ) {
+			return array();
+		}
+
+		// One batched read for every post and its terms (for permalinks).
+		_prime_post_caches( $ids, true, false );
+		$meta      = self::builder_meta( $ids );
+		$locations = array();
+
+		foreach ( $ids as $id ) {
+			$post = get_post( $id );
+			if ( ! $post || in_array( $post->post_type, self::EXCLUDED_TYPES, true ) || ! in_array( $post->post_status, self::STATUSES, true ) ) {
+				continue;
+			}
+
+			$location = self::post_location( $post, isset( $meta[ $id ] ) ? $meta[ $id ] : array() );
+			if ( $location ) {
+				$locations[ $location['key'] ] = $location;
+			}
+		}
+
+		return $locations;
+	}
+
+	/**
+	 * The shortcodes or saved templates among the given posts, keyed by id.
+	 *
+	 * @param string $phase `shortcodes` or `templates`.
+	 * @param int[]  $ids   Post ids; posts of any other type, or not listed, are skipped.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function read_sources( $phase, array $ids ) {
+		$ids = array_values( array_filter( array_map( 'absint', $ids ) ) );
+		if ( empty( $ids ) ) {
+			return array();
+		}
+
+		$post_type    = self::source_post_type( $phase );
+		$is_shortcode = self::SHORTCODE_POST_TYPE === $post_type;
+		// Only shortcodes read meta (their layout and source).
+		_prime_post_caches( $ids, false, $is_shortcode );
+		$sources = array();
+
+		foreach ( $ids as $id ) {
+			$post = get_post( $id );
+			if ( $post && $post_type === $post->post_type && in_array( $post->post_status, self::STATUSES, true ) ) {
+				$sources[ $id ] = self::source_item( $post );
+			}
+		}
+
+		return $sources;
+	}
+
+	/**
+	 * The post type a source phase reads.
+	 *
+	 * @param string $phase `shortcodes` or `templates`.
+	 * @return string
+	 */
+	private static function source_post_type( $phase ) {
+		return 'shortcodes' === $phase ? self::SHORTCODE_POST_TYPE : self::TEMPLATE_POST_TYPE;
+	}
+
+	/**
+	 * Whether a post's content or builder layout holds carousel markup at all.
+	 * A cheap test, so most saves never read the stored report.
+	 *
+	 * @param \WP_Post              $post Post.
+	 * @param array<string, string> $meta The post's builder meta (see builder_meta()).
+	 * @return bool
+	 */
+	private static function has_marker( \WP_Post $post, array $meta ) {
+		$haystacks = array( (string) $post->post_content );
+		foreach ( array_keys( self::BUILDER_META ) as $key ) {
+			if ( isset( $meta[ $key ] ) ) {
+				$haystacks[] = $meta[ $key ];
+			}
+		}
+
+		$needles = array_merge(
+			array( '<!-- wp:' . self::BLOCK_PREFIX, '<!-- wp:' . self::SHORTCODE_BLOCK, '<!-- wp:' . self::DIVI5_BLOCK ),
+			array_keys( self::BUILDER_ELEMENTS )
+		);
+		foreach ( array_keys( self::SHORTCODE_TAGS ) as $tag ) {
+			$needles[] = '[' . $tag;
+		}
+
+		foreach ( $haystacks as $haystack ) {
+			foreach ( $needles as $needle ) {
+				if ( false !== strpos( $haystack, $needle ) ) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Meta keys that hold a page builder's layout or say whether it is on.
+	 *
+	 * @return string[]
+	 */
+	private static function builder_meta_keys() {
+		return array_merge( array_keys( self::BUILDER_META ), array_column( self::BUILDER_MODE_META, 0 ) );
 	}
 
 	/**
@@ -794,10 +1553,7 @@ class Placements {
 			return array();
 		}
 
-		$keys = array_keys( self::BUILDER_META );
-		foreach ( self::BUILDER_MODE_META as $mode ) {
-			$keys[] = $mode[0];
-		}
+		$keys = self::builder_meta_keys();
 
 		$id_placeholders  = implode( ', ', array_fill( 0, count( $ids ), '%d' ) );
 		$key_placeholders = implode( ', ', array_fill( 0, count( $keys ), '%s' ) );
@@ -935,55 +1691,33 @@ class Placements {
 	}
 
 	/**
-	 * Shortcodes or saved templates, keyed by id.
+	 * A shortcode or saved template as the report lists it.
 	 *
-	 * @param string $post_type Source post type.
-	 * @return array<int, array<string, mixed>>
+	 * @param \WP_Post $post Shortcode or saved template post.
+	 * @return array<string, mixed> Title, layouts, the shortcodes a template holds, editUrl, modified.
 	 */
-	private static function sources( $post_type ) {
-		$is_shortcode = self::SHORTCODE_POST_TYPE === $post_type;
-		$posts        = get_posts(
-			array(
-				'post_type'              => $post_type,
-				'post_status'            => self::STATUSES,
-				'numberposts'            => self::MAX_POSTS,
-				'orderby'                => 'modified',
-				'order'                  => 'DESC',
-				// Lets a site skip query filters (e.g. a multilingual plugin's language scope) in the scan.
-				'suppress_filters'       => apply_filters( 'wpcpf_placements_suppress_filters', false, $post_type ),
-				'update_post_term_cache' => false,
-				// Only shortcodes read meta (their layout and source).
-				'update_post_meta_cache' => $is_shortcode,
-			)
-		);
-
-		$sources = array();
-
-		foreach ( $posts as $post ) {
-			if ( $is_shortcode ) {
-				$layouts = array(
-					self::shortcode_layout_label(
-						get_post_meta( $post->ID, self::SHORTCODE_LAYOUT_META, true ),
-						get_post_meta( $post->ID, self::SHORTCODE_SOURCE_META, true )
-					),
-				);
-				$inner   = array();
-			} else {
-				$found   = self::analyze_content( $post->post_content );
-				$layouts = $found ? self::block_layouts( $found['blocks'] ) : array();
-				$inner   = $found ? $found['shortcodes'] : array();
-			}
-
-			$sources[ (int) $post->ID ] = array(
-				'title'      => self::title( $post ),
-				'layouts'    => $layouts,
-				'shortcodes' => $inner,
-				'editUrl'    => self::edit_url( $post ),
-				'modified'   => self::modified_time( $post ),
+	private static function source_item( \WP_Post $post ) {
+		if ( self::SHORTCODE_POST_TYPE === $post->post_type ) {
+			$layouts = array(
+				self::shortcode_layout_label(
+					get_post_meta( $post->ID, self::SHORTCODE_LAYOUT_META, true ),
+					get_post_meta( $post->ID, self::SHORTCODE_SOURCE_META, true )
+				),
 			);
+			$inner   = array();
+		} else {
+			$found   = self::analyze_content( $post->post_content );
+			$layouts = $found ? self::block_layouts( $found['blocks'] ) : array();
+			$inner   = $found ? $found['shortcodes'] : array();
 		}
 
-		return $sources;
+		return array(
+			'title'      => self::title( $post ),
+			'layouts'    => $layouts,
+			'shortcodes' => $inner,
+			'editUrl'    => self::edit_url( $post ),
+			'modified'   => self::modified_time( $post ),
+		);
 	}
 
 	/**
@@ -1071,18 +1805,5 @@ class Placements {
 	 */
 	private static function humanize( $slug ) {
 		return ucwords( str_replace( array( '-', '_' ), ' ', (string) $slug ) );
-	}
-
-	/**
-	 * A report for a site with nothing to scan.
-	 *
-	 * @return array<string, mixed>
-	 */
-	private static function empty_report() {
-		return array(
-			'rows'      => array(),
-			'capped'    => false,
-			'scannedAt' => time(),
-		);
 	}
 }

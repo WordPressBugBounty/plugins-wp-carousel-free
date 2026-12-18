@@ -125,6 +125,15 @@ function sanitizeHtml(html, allowed) {
 	}
 
 	const doc = new window.DOMParser().parseFromString(html, 'text/html');
+
+	// Comments carry no visible text and their raw contents can be rewritten into markup downstream.
+	const commentWalker = doc.createTreeWalker(doc.body, window.NodeFilter.SHOW_COMMENT);
+	const comments = [];
+	while (commentWalker.nextNode()) {
+		comments.push(commentWalker.currentNode);
+	}
+	comments.forEach((comment) => comment.remove());
+
 	const elements = Array.from(doc.body.querySelectorAll('*'));
 
 	// Walk deepest-first so unwrapping a parent cannot skip its children.

@@ -1108,7 +1108,13 @@ class Dashboard {
 	}
 
 	/**
-	 * AJAX: the Carousel Placements report; `refresh` is the Sync button.
+	 * AJAX: the Carousel Placements report, and the scan behind Sync.
+	 *
+	 * With no `scan` it answers `{ report }` from the stored report (null before
+	 * the first scan). `scan=start` begins a scan (with `resume`, joins one
+	 * already running) and `scan=next` (with the scan's `token`) reads its next
+	 * batch; the dashboard repeats `next` until the progress says `done`, and
+	 * that answer carries the report.
 	 */
 	public function ajax_placements() {
 		if ( ! current_user_can( apply_filters( 'wpcpf_ui_permission', 'manage_options' ) ) ) {
@@ -1118,9 +1124,23 @@ class Dashboard {
 			wp_send_json_error( array( 'message' => __( 'Invalid nonce.', 'wp-carousel-free' ) ) );
 		}
 
-		$refresh = isset( $_POST['refresh'] ) && rest_sanitize_boolean( sanitize_text_field( wp_unslash( $_POST['refresh'] ) ) );
+		$scan = isset( $_POST['scan'] ) ? sanitize_key( wp_unslash( $_POST['scan'] ) ) : '';
 
-		wp_send_json_success( Placements::report( $refresh ) );
+		if ( 'start' === $scan ) {
+			$resume = isset( $_POST['resume'] ) && rest_sanitize_boolean( sanitize_text_field( wp_unslash( $_POST['resume'] ) ) );
+			wp_send_json_success( Placements::start_scan( $resume ) );
+		}
+
+		if ( 'next' === $scan ) {
+			$token = isset( $_POST['token'] ) ? sanitize_text_field( wp_unslash( $_POST['token'] ) ) : '';
+			$step  = Placements::scan_step( $token );
+			if ( is_wp_error( $step ) ) {
+				wp_send_json_error( array( 'message' => $step->get_error_message() ), 409 );
+			}
+			wp_send_json_success( $step );
+		}
+
+		wp_send_json_success( array( 'report' => Placements::report() ) );
 	}
 
 	/**

@@ -68,6 +68,8 @@ class Lightbox_Config {
 			'backdropClick' => ! empty( $settings['closeOnClickOutside'] ) ? 'close' : false,
 			'Carousel'      => $carousel,
 			'Zoomable'      => self::build_zoomable_options(),
+			// A URL hash must never open a gallery on its own.
+			'Hash'          => false,
 			'keyboard'      => array(
 				'Escape'     => 'close',
 				'Delete'     => 'close',

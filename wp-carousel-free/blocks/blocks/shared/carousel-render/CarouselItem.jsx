@@ -33,7 +33,7 @@ import ReadMoreButton, { getReadMoreUrl } from './carouselItem/ReadMoreButton';
 import RatingStars from './carouselItem/RatingStars';
 import MetaRow, { getVisibleMetaParts } from './carouselItem/MetaRow';
 import TaxonomyList from './carouselItem/TaxonomyList';
-import { getWordLimitText, truncateLimitedText } from '../utils/formatters';
+import { limitHtmlText } from '../utils/formatters';
 import {
 	sanitizeItemTitle,
 	sanitizeItemDescription,
@@ -219,20 +219,26 @@ export default function CarouselItem({
 	const rawTitleText = showTitle ? getContentField(item, titleSource, 'title') : '';
 	const rawDescText = showDesc ? getContentField(item, descriptionSource, 'description') : '';
 
-	// Both slots render through RawHTML, so they carry the same allow-lists the
-	// PHP sinks apply (SlotRenderer::render_slot_title/_description). The word/char
-	// limit helpers already reduce to plain text, so only the unlimited path needs it.
+	// Both slots render through RawHTML: full text gets the PHP sinks' allow-lists, shortened text is escaped.
 	const titleText =
 		sourceContentOptions?.titleLength === 'limited'
-			? getWordLimitText(rawTitleText, sourceContentOptions?.titleWordLimit)
+			? limitHtmlText(
+					rawTitleText,
+					{ limit: sourceContentOptions?.titleWordLimit, unit: 'word', ellipsis: '' },
+					sanitizeItemTitle
+			  )
 			: sanitizeItemTitle(rawTitleText);
 
 	const descText = isDescriptionLengthLimited(descLengthOptions)
-		? truncateLimitedText(rawDescText, {
-				limit: getDescriptionWordLimit(descLengthOptions),
-				unit: getDescriptionLengthUnit(descLengthOptions),
-				ellipsis: '...',
-		  })
+		? limitHtmlText(
+				rawDescText,
+				{
+					limit: getDescriptionWordLimit(descLengthOptions),
+					unit: getDescriptionLengthUnit(descLengthOptions),
+					ellipsis: '...',
+				},
+				sanitizeItemDescription
+		  )
 		: sanitizeItemDescription(rawDescText);
 
 	const displayImageUrl = item.image_url;

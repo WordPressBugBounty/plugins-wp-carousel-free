@@ -146,9 +146,24 @@ $wpcf_plugin_data = isset( $option_settings['wpcf_delete_all_data'] ) ? $option_
 delete_option( 'sp_wp_carousel_free_review_notice_dismiss' );
 delete_site_option( 'sp_wp_carousel_free_review_notice_dismiss' );
 
-// Dashboard Placements table: a rebuildable scan cache and the widgets-saved stamp.
+// Dashboard Placements table: the rebuildable report, its post index, any scan
+// in progress (state, batches, changed posts, lock) and the widgets-saved stamp.
 delete_option( 'wpcp_placements_report' );
+delete_option( 'wpcp_placements_index' );
 delete_option( 'wpcp_placements_widgets_modified' );
+delete_option( 'wpcp_placements_lock' );
+// Options have no prefix-lookup API, so a direct LIKE query is the only shape available.
+global $wpdb;
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One-shot uninstall purge.
+$wpcpf_scan_options = $wpdb->get_col(
+	$wpdb->prepare(
+		"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",
+		$wpdb->esc_like( 'wpcp_placements_scan' ) . '%'
+	)
+);
+foreach ( (array) $wpcpf_scan_options as $wpcpf_scan_option ) {
+	delete_option( $wpcpf_scan_option );
+}
 
 // Diagnostics consent and its weekly reporting event.
 wp_clear_scheduled_hook( 'wpcpf_weekly_scheduled_events' );

@@ -1,7 +1,8 @@
 /**
  * Dashboard card: "Carousel Placements" — every place showing a WP Carousel
  * block, shortcode or saved template, plus those placed nowhere yet. The report
- * is stored server-side (Placements::report()); only a first visit or Sync scans.
+ * is stored server-side (Placements::report()) and kept current as posts are
+ * saved; a first visit or Sync scans the whole site, one batch per request.
  */
 
 import { __, sprintf } from '@wordpress/i18n';
@@ -134,12 +135,13 @@ const EmptyArtwork = () => (
 );
 
 /**
- * Ask the dashboard for the placements report.
+ * One request to the placements endpoint.
  *
- * @param {boolean} [refresh] Scan the site again instead of answering from the stored report.
- * @return {Promise<Object>} Report.
+ * @param {Object} [fields] Extra form fields: none for the stored report,
+ *                          `{ scan: 'start' }` or `{ scan: 'next', token }` for a scan.
+ * @return {Promise<Object>} The response's data.
  */
-const fetchPlacements = async (refresh = false) => {
+const requestPlacements = async (fields = {}) => {
 	if (!wpcpf?.ajaxUrl || !wpcpf?.nonce) {
 		throw new Error(__('The placements could not be loaded.', 'wp-carousel-free'));
 	}
@@ -147,9 +149,7 @@ const fetchPlacements = async (refresh = false) => {
 	const form = new FormData();
 	form.append('action', 'wpcpf_placements');
 	form.append('nonce', wpcpf.nonce);
-	if (refresh) {
-		form.append('refresh', '1');
-	}
+	Object.entries(fields).forEach(([name, value]) => form.append(name, value));
 
 	const response = await fetch(wpcpf.ajaxUrl, {
 		method: 'POST',
@@ -159,11 +159,62 @@ const fetchPlacements = async (refresh = false) => {
 	const json = await response.json();
 
 	if (!json?.success) {
-		throw new Error(json?.data?.message || '');
+		const failure = new Error(json?.data?.message || '');
+		// 409: the scan was replaced by another, or finished in another tab.
+		failure.scanGone = 409 === response.status;
+		throw failure;
 	}
 
 	return json.data;
 };
+
+/**
+ * Scan the whole site, one batch per request, reporting progress after each.
+ *
+ * When another tab finishes the scan first, or replaces it, the report it
+ * stored is the answer.
+ *
+ * @param {Function} onProgress  Called with `{ scanned, total }` after each batch.
+ * @param {Function} isCancelled Whether to stop (the card went away).
+ * @param {boolean}  resume      Join a scan already running instead of starting over.
+ * @return {Promise<Object|null>} The new report, or null when cancelled.
+ */
+const scanSite = async (onProgress, isCancelled, resume) => {
+	let progress = await requestPlacements({ scan: 'start', resume: resume ? '1' : '' });
+	onProgress(progress);
+
+	while (!progress.done) {
+		if (isCancelled()) {
+			return null;
+		}
+		try {
+			progress = await requestPlacements({ scan: 'next', token: progress.token });
+		} catch (stepError) {
+			const stored = stepError.scanGone ? (await requestPlacements()).report : null;
+			if (!stored) {
+				throw stepError;
+			}
+			return stored;
+		}
+		onProgress(progress);
+	}
+
+	return progress.report;
+};
+
+/**
+ * "Scanned 1,200 of 2,106" while a scan runs.
+ *
+ * @param {Object} progress Scan progress: scanned, total.
+ * @return {string} Label.
+ */
+const progressLabel = (progress) =>
+	sprintf(
+		/* translators: 1: items scanned so far, 2: items to scan */
+		__('Scanned %1$s of %2$s', 'wp-carousel-free'),
+		Number(progress.scanned).toLocaleString(),
+		Number(progress.total).toLocaleString()
+	);
 
 /**
  * The "Last synced …" label, kept current by its own timer so the table does
@@ -192,21 +243,25 @@ function useRelativeTime(timestamp) {
 
 /**
  * Sync button: scans the site again. Its tooltip says when the report was
- * last built.
+ * last built, or how far a running scan has got.
  *
- * @param {Object}   props
- * @param {boolean}  props.syncing   A scan is running.
- * @param {number}   props.scannedAt Unix seconds of the last scan.
- * @param {Function} props.onSync    Start a scan.
+ * @param {Object}      props
+ * @param {boolean}     props.syncing   A scan is running.
+ * @param {Object|null} props.progress  Running scan's progress: scanned, total.
+ * @param {number}      props.scannedAt Unix seconds of the last scan.
+ * @param {Function}    props.onSync    Start a scan.
  * @return {JSX.Element} Button with tooltip.
  */
-function SyncButton({ syncing, scannedAt, onSync }) {
+function SyncButton({ syncing, progress, scannedAt, onSync }) {
 	const ago = useRelativeTime(scannedAt);
 	const title = syncing
 		? __('Scanning your site…', 'wp-carousel-free')
 		: __('Sync placements', 'wp-carousel-free');
+	const scanningDetail = progress
+		? progressLabel(progress)
+		: __('Looking for blocks & shortcodes', 'wp-carousel-free');
 	const detail = syncing
-		? __('Looking for blocks & shortcodes', 'wp-carousel-free')
+		? scanningDetail
 		: sprintf(
 				/* translators: %s: when the placements were last scanned, e.g. "2 minutes ago" or "just now" */
 				__('Last synced %s', 'wp-carousel-free'),
@@ -376,21 +431,60 @@ export default function Placements({ createUrl = '', onReport }) {
 	const [query, setQuery] = useState('');
 	const [limit, setLimit] = useState(PAGE_SIZE);
 	const [syncing, setSyncing] = useState(false);
+	const [progress, setProgress] = useState(null);
 
-	// Every visit shows the stored report as it was last synced; the server
-	// scans by itself only when it has none yet (the very first visit).
+	// A scan stops between batches once the card is gone.
+	const mountedRef = useRef(true);
+	useEffect(
+		() => () => {
+			mountedRef.current = false;
+		},
+		[]
+	);
+
+	// Run a full scan and show its report. The progress shows in the Sync
+	// tooltip, the foot of the table, or the loading state on a first visit.
+	const runScan = useCallback(async (resume = false) => {
+		setSyncing(true);
+		setProgress(null);
+
+		try {
+			const scanned = await scanSite(
+				(next) => mountedRef.current && setProgress(next),
+				() => !mountedRef.current,
+				resume
+			);
+			if (scanned && mountedRef.current) {
+				setReport(scanned);
+			}
+		} finally {
+			if (mountedRef.current) {
+				setSyncing(false);
+				setProgress(null);
+			}
+		}
+	}, []);
+
+	// Every visit shows the stored report, which saves keep current; only a
+	// site never scanned (the very first visit) is scanned here.
 	const load = useCallback(async () => {
 		setLoading(true);
 		setError('');
 
 		try {
-			setReport(await fetchPlacements());
+			const { report: stored } = await requestPlacements();
+			if (stored) {
+				setReport(stored);
+			} else {
+				// A first visit joins a scan another admin already started.
+				await runScan(true);
+			}
 		} catch (loadError) {
 			setError(loadError?.message || __('The placements could not be loaded.', 'wp-carousel-free'));
 		} finally {
 			setLoading(false);
 		}
-	}, []);
+	}, [runScan]);
 
 	useEffect(() => {
 		load();
@@ -399,18 +493,14 @@ export default function Placements({ createUrl = '', onReport }) {
 	// Sync: a fresh scan. The table stays up while it runs; a failed scan keeps
 	// it and says so in a toast.
 	const sync = useCallback(async () => {
-		setSyncing(true);
-
 		try {
-			setReport(await fetchPlacements(true));
+			await runScan();
 		} catch (syncError) {
 			toastErrorMsg(
 				syncError?.message || __('The placements could not be synced.', 'wp-carousel-free')
 			);
-		} finally {
-			setSyncing(false);
 		}
-	}, []);
+	}, [runScan]);
 
 	// A ref, so an inline callback from the parent does not refire the effect.
 	const onReportRef = useRef(onReport);
@@ -451,7 +541,12 @@ export default function Placements({ createUrl = '', onReport }) {
 
 				{isEmpty && (
 					<div className="wpcpf-placements__tools">
-						<SyncButton syncing={syncing} scannedAt={report.scannedAt} onSync={sync} />
+						<SyncButton
+							syncing={syncing}
+							progress={progress}
+							scannedAt={report.scannedAt}
+							onSync={sync}
+						/>
 					</div>
 				)}
 
@@ -476,7 +571,12 @@ export default function Placements({ createUrl = '', onReport }) {
 								))}
 							</div>
 						)}
-						<SyncButton syncing={syncing} scannedAt={report.scannedAt} onSync={sync} />
+						<SyncButton
+							syncing={syncing}
+							progress={progress}
+							scannedAt={report.scannedAt}
+							onSync={sync}
+						/>
 						<label className="wpcpf-placements__search" htmlFor="wpcpf-placements-search">
 							<span className="dashicons dashicons-search" aria-hidden="true" />
 							<input
@@ -505,10 +605,15 @@ export default function Placements({ createUrl = '', onReport }) {
 			)}
 
 			{!error && !report && (
-				<div className="wpcpf-placements__skeleton" aria-hidden="true">
+				<div className="wpcpf-placements__skeleton">
 					{[0, 1, 2].map((i) => (
-						<span key={i} className="wpcpf-placements__skeleton-row" />
+						<span key={i} className="wpcpf-placements__skeleton-row" aria-hidden="true" />
 					))}
+					{progress && (
+						<p className="wpcpf-placements__progress" role="status">
+							{progressLabel(progress)}
+						</p>
+					)}
 				</div>
 			)}
 
@@ -560,8 +665,12 @@ export default function Placements({ createUrl = '', onReport }) {
 								visibleRows.length,
 								rows.length
 							)}
-							{report.capped &&
-								' · ' + __('Only the 500 most recently updated items were scanned.', 'wp-carousel-free')}
+							{progress && (
+								<span className="wpcpf-placements__progress" role="status">
+									{' · '}
+									{progressLabel(progress)}
+								</span>
+							)}
 						</span>
 					</div>
 				</>

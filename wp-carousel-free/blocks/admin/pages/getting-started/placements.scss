@@ -568,6 +568,14 @@ $placements-primary: #19949e;
 		animation: wpcpf-placements-shimmer 1.2s ease infinite;
 	}
 
+	/* A first visit scans before there is a table: say how far it has got. */
+	.wpcpf-placements__skeleton > .wpcpf-placements__progress {
+		margin: 4px 0 0;
+		text-align: center;
+		color: #50575e;
+		font-size: 13px;
+	}
+
 	.wpcpf-placements__state {
 		display: flex;
 		flex-direction: column;

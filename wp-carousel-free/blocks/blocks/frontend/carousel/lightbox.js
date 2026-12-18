@@ -1,4 +1,5 @@
 import { buildLightboxOptions } from '../../shared/lightbox/buildLightboxOptions';
+import { buildLightboxGallery, isLightboxTrigger } from '../../shared/lightbox/lightboxItems';
 
 /**
  * Slide the trigger's own Swiper to the slide holding it.
@@ -28,7 +29,7 @@ function syncSwiperToTrigger(blockRoot, trigger) {
 }
 
 /**
- * Block lightbox init — Fancybox 5 scoped per `.wpcp-block` root.
+ * Block lightbox init — Fancybox scoped per `.wpcp-block` root.
  *
  * @param {HTMLElement} blockRoot `.wpcp-block`
  */
@@ -40,7 +41,7 @@ export function initBlockLightbox(blockRoot) {
 	const Fancybox = window.Fancybox;
 	if (
 		!Fancybox ||
-		typeof Fancybox.bind !== 'function' ||
+		typeof Fancybox.show !== 'function' ||
 		typeof window.wpcp_lightbox !== 'object' ||
 		window.wpcp_lightbox === null ||
 		typeof window.wpcp_lightbox.fancybox !== 'object'
@@ -50,23 +51,21 @@ export function initBlockLightbox(blockRoot) {
 
 	blockRoot.dataset.wpcpLightboxInit = '1';
 
-	const blockId = blockRoot.getAttribute('id');
-	if (!blockId) {
-		return;
-	}
+	// Slides are built from an allow-list rather than Fancybox.bind(), which copies every trigger data-* into the slide.
+	blockRoot.addEventListener('click', (event) => {
+		if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey) {
+			return;
+		}
 
-	// PHP-generated ids are selector-safe, but CSS.escape keeps the selector
-	// correct even if a metacharacter ever slips into an id (pattern already
-	// used for the filter targets).
-	const escapedId = window.CSS && CSS.escape ? CSS.escape(blockId) : blockId;
-	const selector = `#${escapedId} [data-fancybox^="wpcp-"]`;
+		const trigger = event.target.closest?.('[data-fancybox]');
+		if (!trigger || !blockRoot.contains(trigger) || !isLightboxTrigger(trigger)) {
+			return;
+		}
 
-	const openedInstances = new WeakSet();
-
-	Fancybox.bind(
-		blockRoot,
-		selector,
-		buildLightboxOptions({
+		const openedInstances = new WeakSet();
+		const options = buildLightboxOptions({
+			// Hash deep links would reopen a lightbox from triggers parsed by Fancybox itself.
+			Hash: false,
 			on: {
 				// Follow lightbox navigation, as the editor preview does; skips the change fired on open.
 				'Carousel.change': (fancybox) => {
@@ -84,8 +83,17 @@ export function initBlockLightbox(blockRoot) {
 					});
 				},
 			},
-		})
-	);
+		});
+
+		const { items, startIndex } = buildLightboxGallery(blockRoot, trigger, true === options?.Carousel?.rtl);
+
+		event.preventDefault();
+		if (!items.length) {
+			return;
+		}
+
+		Fancybox.show(items, { ...options, startIndex });
+	});
 
 	// Overlay lightbox icons are click proxies (no `data-fancybox`) when the slide
 	// media is already a gallery member — forward their click to that media anchor

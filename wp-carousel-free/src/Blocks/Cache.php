@@ -134,7 +134,29 @@ class Cache {
 	 * @return string
 	 */
 	public static function make_key( $source, array $parts ) {
+		// Multisite stores entries network-wide, so the site is part of the key.
+		$parts[] = get_current_blog_id();
+
 		return self::PREFIX . sanitize_key( $source ) . '_' . md5( (string) wp_json_encode( $parts ) );
+	}
+
+	/**
+	 * Whether a resolved list includes a password-protected post.
+	 *
+	 * Such a list may hold text only the current visitor unlocked, so it must not be stored.
+	 *
+	 * @param array $posts Post objects or IDs.
+	 * @return bool
+	 */
+	public static function holds_protected_post( array $posts ) {
+		foreach ( $posts as $post ) {
+			$post = get_post( $post );
+			if ( $post && '' !== $post->post_password ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

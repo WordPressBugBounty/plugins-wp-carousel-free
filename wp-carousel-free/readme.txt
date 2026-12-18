@@ -4,7 +4,7 @@ Tags: slider, carousel, slideshow, gallery, video slider
 Requires at least: 5.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 5.0.4
+Stable tag: 5.0.5
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -235,6 +235,12 @@ Yes, WP Carousel works across a WordPress multisite network.
 
 
 == Changelog ==
+
+= Version 5.0.5 – Dec 18, 2026 =
+* Improved: Stronger lightbox security. It now opens only safe http and https links and builds each slide from a strict allow-list.
+* Improved: Stronger block editor preview security, with escaped item text and separate cached items for each carousel.
+* Improved: The Dashboard's Carousel Placements report now scans your whole site in batches and updates as you save content.
+* Tested: WooCommerce 11.4.1 compatibility.
 
 = Version 5.0.4 – Dec 14, 2026 =
 * Security: Hardened the carousel CSS, Custom CSS, and lightbox against stored cross-site scripting from contributor-level users.

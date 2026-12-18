@@ -5171,6 +5171,16 @@
           self.$list = $('<div class="' + CLASS + '__list">').appendTo(self.$grid);
         }
   
+        // WP Carousel: a thumbnail URL can come from author markup and is written into a style attribute.
+        var escapeThumbSrc = function (value) {
+          return String(value)
+            .replace(/&/g, "&amp;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+        };
+
         $.each(instance.group, function (i, item) {
           src = item.thumb;
   
@@ -5182,7 +5192,7 @@
             '<a href="javascript:;" tabindex="0" data-index="' +
             i +
             '"' +
-            (src && src.length ? ' style="background-image:url(' + src + ')"' : 'class="fancybox-thumbs-missing"') +
+            (src && src.length ? ' style="background-image:url(' + escapeThumbSrc(src) + ')"' : 'class="fancybox-thumbs-missing"') +
             "></a>"
           );
         });

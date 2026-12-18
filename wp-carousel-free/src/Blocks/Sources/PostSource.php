@@ -137,7 +137,9 @@ class PostSource implements SourceInterface {
 
 		wp_reset_postdata();
 
-		Cache::set( $cache_key, $items );
+		if ( ! Cache::holds_protected_post( $query->posts ) ) {
+			Cache::set( $cache_key, $items );
+		}
 
 		return $items;
 	}

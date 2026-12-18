@@ -49,6 +49,7 @@
 		"test:php:source-access": "bash scripts/test-php.sh tests/php/source-read-access.php",
 		"test:php:image-meta": "bash scripts/test-php.sh tests/php/image-meta-object-check.php",
 		"test:php:stored-xss": "bash scripts/test-php.sh tests/php/stored-xss-hardening.php",
+		"test:php:item-cache": "bash scripts/test-php.sh tests/php/item-cache-scope.php",
 		"test:php:nav-arrow-size": "bash scripts/test-php.sh tests/php/nav-arrow-size-css.php",
 		"test:php:pagination-dots": "bash scripts/test-php.sh tests/php/pagination-dots-css.php",
 		"test:php:baseline": "bash scripts/test-php.sh tests/php/render-baseline.php diff",

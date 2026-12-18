@@ -4,7 +4,8 @@
  * WP 7 renders the canvas inside an iframe, so Fancybox's own delegated
  * click listener (bound to the top-window document) never sees trigger
  * clicks. This hook binds a capture-phase click handler on the preview
- * roots and opens Fancybox programmatically via `Fancybox.fromNodes`,
+ * roots and opens Fancybox programmatically via `Fancybox.show` with slides
+ * from the lightbox allow-list,
  * keeping the editor Swiper in sync while navigating the lightbox.
  *
  * The handler binds whether or not the Lightbox module is on, because its
@@ -25,6 +26,7 @@ import {
 	isLightboxIgnored,
 	resolveTriggerStartIndex,
 } from '../lightbox/lightboxTriggers';
+import { buildLightboxItems } from '../lightbox/lightboxItems';
 import { isLightboxModuleActive } from '../lightbox/useLightboxModuleSettings';
 import { activateSideSlide, findSideSlide } from '../utils/sideSlideActivation';
 
@@ -167,15 +169,22 @@ export default function useEditorPreviewLightbox({
 			}
 
 			const Fancybox = window.Fancybox;
-			if (!Fancybox || typeof Fancybox.fromNodes !== 'function') {
+			if (!Fancybox || typeof Fancybox.show !== 'function') {
 				return;
 			}
 
-			const groupTriggers = collectLightboxTriggers(roots, group);
-			const startIndex = resolveTriggerStartIndex(groupTriggers, trigger);
+			const collected = collectLightboxTriggers(roots, group);
+			const groupTriggers = collected.length ? collected : [trigger];
+			const startTrigger = groupTriggers[resolveTriggerStartIndex(groupTriggers, trigger)];
+			// Block attributes are author-controlled, so the slides come from the allow-list, never Fancybox's trigger parsing.
+			const { items, startIndex } = buildLightboxItems(groupTriggers, startTrigger);
+			if (!items.length) {
+				return;
+			}
 
 			const options = buildLightboxOptions({
 				startIndex,
+				Hash: false,
 				// A marquee trigger keeps moving, so on close Fancybox's focus-back
 				// scrolls the off-screen trigger into view — which sets `scrollLeft`
 				// on the `overflow: hidden` ticker viewport and leaves the strip
@@ -199,7 +208,7 @@ export default function useEditorPreviewLightbox({
 				},
 			});
 
-			Fancybox.fromNodes(groupTriggers.length ? groupTriggers : [trigger], options);
+			Fancybox.show(items, options);
 		};
 
 		roots.forEach((root) => root.addEventListener('click', handleClick, true));

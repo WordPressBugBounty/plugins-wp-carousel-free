@@ -84,6 +84,34 @@ export const truncateLimitedText = (text, { limit, unit = 'word', ellipsis = '..
 	return words.slice(0, numericLimit).join(' ') + ellipsis;
 };
 
+/**
+ * Escape plain text for an HTML string.
+ *
+ * @param {string} text Plain text.
+ * @return {string} Text with `& < > " '` encoded.
+ */
+export const escapeHtmlText = (text) =>
+	String(text ?? '')
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&#39;');
+
+/**
+ * Shorten an HTML field for a RawHTML sink: the shortened text is plain text with its
+ * entities decoded, so it is escaped; a limit below 1 keeps the full field, sanitized, as PHP does.
+ *
+ * @param {string}   text     Field value (may contain HTML).
+ * @param {Object}   options  `truncateLimitedText()` options.
+ * @param {Function} sanitize Allow-list sanitizer for the unshortened field.
+ * @return {string} HTML-safe string.
+ */
+export const limitHtmlText = (text, options, sanitize) =>
+	1 <= Number(options?.limit)
+		? escapeHtmlText(truncateLimitedText(text, options))
+		: sanitize(text);
+
 export const getWordLimitText = (text, wordLimit) => {
 	return truncateLimitedText(text, { limit: wordLimit, unit: 'word', ellipsis: '' });
 };
