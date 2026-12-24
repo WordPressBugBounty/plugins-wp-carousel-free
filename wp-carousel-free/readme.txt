@@ -4,7 +4,7 @@ Tags: slider, carousel, slideshow, gallery, video slider
 Requires at least: 5.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 5.0.5
+Stable tag: 5.0.6
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -235,6 +235,9 @@ Yes, WP Carousel works across a WordPress multisite network.
 
 
 == Changelog ==
+
+= Version 5.0.6 – Dec 24, 2026 =
+* Improved: The sale notice in the dashboard is now a slim, one-line bar instead of a large image banner, so it takes up less space on your admin pages.
 
 = Version 5.0.5 – Dec 18, 2026 =
 * Improved: Stronger lightbox security. It now opens only safe http and https links and builds each slide from a strict allow-list.

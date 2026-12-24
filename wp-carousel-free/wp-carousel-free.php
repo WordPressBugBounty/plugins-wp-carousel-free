@@ -9,7 +9,7 @@
  * Plugin Name:       WP Carousel
  * Plugin URI:        https://wpcarousel.io/
  * Description:       Create beautiful image carousels, sliders, video sliders, video galleries, and photo galleries with built-in Lightbox. Easily showcase images, videos, posts, and WooCommerce products with responsive layouts, grids, and fast performance—no code required.
- * Version:           5.0.5
+ * Version:           5.0.6
  * Author:            ShapedPlugin LLC
  * Author URI:        https://shapedplugin.com/
  * License:           GPL-2.0+
@@ -227,7 +227,7 @@ class SP_WP_Carousel_Free {
 	 */
 	public function setup() {
 		$this->plugin_name = 'wp-carousel-free';
-		$this->version     = '5.0.5';
+		$this->version     = '5.0.6';
 		$this->define_constants();
 		$this->includes();
 		$this->load_dependencies();
@@ -486,17 +486,40 @@ function sp_wpcf() {
 	$plugin->loader->run();
 
 	if ( is_admin() ) {
-		// Shared ShapedPlugin BFCM notice: one notice across all active ShapedPlugin free plugins.
-		require_once WPCAROUSELF_PATH . 'admin/views/notices/shapedplugin-bfcm-notice.php';
+		// Shared ShapedPlugin offer notice.
+		require_once WPCAROUSELF_PATH . 'admin/views/notices/offer-notice/shapedplugin-offer-notice.php';
 
-		ShapedPlugin_BFCM_Notice_2026::register(
-			array(
-				'slug'       => 'wp-carousel-free',
-				'name'       => 'WP Carousel Pro',
-				'image'      => WPCAROUSELF_URL . 'admin/img/offer-banner/bfcm-notice-2026.webp',
-				'link'       => 'https://wpcarousel.io/pricing/?utm_source=dashboard&utm_medium=wpc_dealbutton&utm_campaign=bfcm26',
-				'post_types' => array( 'sp_wp_carousel', 'sp_wpcp_template' ),
-			)
+		// On init, so translations don't load too early.
+		add_action(
+			'init',
+			function () {
+				ShapedPlugin_Offer_Notice::register(
+					array(
+						'slug'       => 'wp-carousel-free',
+						'icon'       => WPCAROUSELF_URL . 'admin/img/offer-banner/offer-notice-icon.webp',
+						'post_types' => array( 'sp_wp_carousel', 'sp_wpcp_template' ),
+						// Menu pages: the top-level link has no post type.
+						'screen_ids' => array( 'sp_wp_carousel_page_' ),
+						'campaign'   => array(
+							'id'       => 'holiday-2026',
+							'start'    => '2026-12-22T00:00:00-05:00',
+							'end'      => '2027-01-07T20:59:59-05:00', // 3h before the store sale ends.
+							'type'     => 'bar',
+							'name'     => 'WP Carousel Pro',
+							'discount' => '50%',
+							'link'     => 'https://wpcarousel.io/pricing/?utm_source=dashboard&utm_medium=wpc_dealbutton&utm_campaign=holiday27',
+							'strings'  => array(
+								'heading' => __( 'Holiday & New Year Sale:', 'wp-carousel-free' ),
+								/* translators: 1: Pro plugin name, 2: discount, e.g. 50% */
+								'message' => __( 'get %1$s at up to <strong>%2$s off</strong>.', 'wp-carousel-free' ),
+								'button'  => __( 'Upgrade now', 'wp-carousel-free' ),
+								'dismiss' => __( 'Dismiss this offer', 'wp-carousel-free' ),
+								'label'   => __( 'Holiday sale offer', 'wp-carousel-free' ),
+							),
+						),
+					)
+				);
+			}
 		);
 	}
 }
